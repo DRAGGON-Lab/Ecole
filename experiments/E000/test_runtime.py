@@ -408,3 +408,89 @@ def test_answer_weight_constraints():
     for options in ([], ["--task", "selective", "--horizon", "1"]):
         with pytest.raises(SystemExit):
             bench.parse(["start", "--answer-weight", "8", *options])
+
+
+@pytest.mark.parametrize("model", ["full", "mac"])
+def test_exposure_fork(tmp_path, monkeypatch, model):
+    import inspect
+
+    import selective
+
+    if (
+        "final_target_weight"
+        not in inspect.signature(bench.OrderedComparisonTrainer.train_global_batch).parameters
+    ):
+        pytest.skip("weighting branch required")
+
+    def run(key, action="start", pause=0):
+        options = (
+            ["--exposure", "--source", str(tmp_path / "parent")]
+            if key == "child"
+            else ["--stage", "pilot", "--task", "selective", "--answer-weight", "32"]
+        )
+        args = bench.parse(
+            [
+                action,
+                "--model",
+                model,
+                "--root",
+                str(tmp_path / key),
+                "--pause-at",
+                str(pause),
+                *options,
+            ]
+        )
+        bench.train(args)
+        return next(args.root.iterdir())
+
+    monkeypatch.setitem(selective.BUDGETS, "pilot", Budget(40, 40, 40, 16, "nano"))
+    direct = run("reference")
+    monkeypatch.setitem(selective.BUDGETS, "pilot", Budget(40, 40, 40, 4, "nano"))
+    parent = run("parent")
+    before = {f.name: bench.digest(f) for f in parent.iterdir()}
+    child = run("child", pause=21)
+    assert (
+        (child / "metrics.jsonl").read_bytes().startswith((parent / "metrics.jsonl").read_bytes())
+    )
+    with pytest.raises(FileExistsError):
+        run("child")
+    assert before == {f.name: bench.digest(f) for f in parent.iterdir()}
+    parent.rename(tmp_path / "archived")
+    run("child", "resume", pause=43)
+    latest = json.loads((child / "checkpoints.json").read_text())[0]
+    (child / latest["file"]).write_bytes(b"bad")
+    run("child", "resume")
+    assert {x["step"] for x in json.loads((child / "checkpoints.json").read_text())} == {
+        20,
+        40,
+        75,
+        80,
+    }
+    a = checkpoint(direct.parent)
+    b = checkpoint(child.parent)
+    for key in (
+        "training_state",
+        "model_state",
+        "optimizer_state",
+        "torch_rng_state",
+        "stream_state",
+    ):
+        torch.testing.assert_close(a[key], b[key], rtol=0, atol=0)
+
+    def events(folder):
+        return [
+            {k: v for k, v in json.loads(line).items() if k != "seconds"}
+            for line in (folder / "metrics.jsonl").read_text().splitlines()
+        ]
+
+    assert events(direct) == events(child)
+    assert not (child / "test.json").exists()
+
+
+@pytest.mark.parametrize(
+    "flag,value",
+    [("--answer-weight", "8"), ("--stage", "smoke"), ("--horizon", "1"), ("--task", "recall")],
+)
+def test_exposure_protocol(flag, value):
+    with pytest.raises(SystemExit):
+        bench.parse(["start", "--exposure", "--model", "mac", flag, value])

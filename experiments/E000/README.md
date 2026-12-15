@@ -427,3 +427,88 @@ Four starting digits produce the same visible suffix on K and KKK. Even a
 perfect predictor of the eight other programs gets at most
 (8 + 0.25 + 0.25) / 10 = 85% overall. Now compare KKK with RKK. In which
 case does the second segment contain all information needed to answer?
+
+## 9 · E000.10 training exposure
+
+**Question.** With the final answer still weighted 32×, how much does MAC
+improve as it sees the same 1,280 training examples again? Compare it with
+full attention at epochs 4, 8 and 16. Each architecture uses the same three
+training seeds. The primary measure is validation Both. Overall accuracy,
+answer bits and the MAC reset condition give additional context.
+
+| Epoch | Total optimizer steps | Total targets | Additional targets since E000.9 |
+|---|---:|---:|---:|
+| 4 | 640 | 327,680 | 0 |
+| 8 | 1,280 | 655,360 | 327,680 |
+| 16 | 2,560 | 1,310,720 | 983,040 |
+
+This is repeated exposure to a fixed training set. The same validation contexts
+are reused at every milestone. Three seeds measure training variability on
+those contexts. A perfect score leaves no room for further gains in accuracy.
+Inspect final-answer bits for changes in confidence. A few flat epochs cannot
+establish a permanent limit on learning.
+
+### Continue an existing E000.9 pilot
+
+Use the pinned worktree and environment in section 8. With a fresh checkout,
+first run the six E000.9 pilots for weight 32, models full and mac and seeds
+17, 42 and 73. No short or lower-weight runs are required. The parent source
+must match the current driver or the reviewed E000.9 revision and all other
+fingerprint fields. Use the same runtime revision that produced the parent.
+
+```bash
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src"
+"$PY" "$E/bench.py" start --exposure --model mac --seed 17
+```
+
+Press Ctrl+C once to pause after the current step. To resume that run use
+
+```bash
+"$PY" "$E/bench.py" resume --exposure --model mac --seed 17
+```
+
+For a completely new set of continuations, use this loop instead of starting
+an individual run. The subshell stops the loop on a failed command or SIGINT.
+
+```bash
+(
+  set -e
+  trap 'exit 130' INT
+  for model in full mac; do
+    for seed in 17 42 73; do
+      "$PY" "$E/bench.py" start --exposure --model "$model" --seed "$seed"
+    done
+  done
+)
+```
+
+`--source` defaults to `runs/E0009` and `--root` defaults to `runs/E00010`.
+Each contains a `w32` subdirectory. Only the new run is written. The driver
+checks the epoch-four checkpoint digest, committed metrics, identity, empty
+stream store, exposure and cursor. It restores optimizer and random state,
+copies the committed metric prefix and saves a separate checkpoint with a new
+identity. The first new update is step 641. The manifest records the parent
+identity, checkpoint digest, prefix byte count and digest independently of
+location. After initialization the child directory can be moved and resumed
+without its parent. Keep its manifest, metrics, checkpoint index and all files
+listed in that index together. The index retains the latest two checkpoints
+and the three milestones. Evaluation runs after each epoch on validation only.
+
+### Audit and explore
+
+```bash
+python3 experiments/E000/exposure_report.py --source runs/E0009
+open runs/E00010/exposure.html
+```
+
+The audit requires all six completed runs, checks every step and milestone
+digest, and writes a CSV and an interactive HTML report. Omit `--source`
+to audit a standalone archive without checking against the original parents.
+
+**Exercise.** Select each training seed and compare KKK and RKK. KKK needs
+the initial digit from segment one. RKK needs the first write in segment two.
+Compare the MAC trajectory with reset on each. Reset can change the distribution
+of internal states, so a reset penalty alone does not reveal what the model stored.

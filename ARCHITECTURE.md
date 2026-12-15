@@ -72,3 +72,10 @@ driver fingerprints that weight and runtime source for selective runs with
 explicit weights. Validation stays unweighted. The standard-library comparison
 reads the committed runs for all three weights and can verify 1× control
 scores against E000.8. No installed Ecole package dependencies change.
+
+E000.10 forks verified 32× epoch-four runs into independent 16-epoch runs.
+The child manifest fingerprints the parent checkpoint and committed metric
+prefix. After initialization, restoration needs only the child archive and the
+matching code environment. The experiment uses the existing ordered trainer
+and checkpoint schema. The exposure report audits all six histories and
+milestone digests before comparing validation results.

@@ -75,3 +75,6 @@ model can keep or replace a digit when only the final instruction changes.
 
 [E000.9](experiments/E000/README.md#8--e0009-final-answer-supervision)
 compares 1×, 8× and 32× training weights on the same final-answer task.
+
+[E000.10](experiments/E000/README.md#9--e00010-training-exposure) continues
+the 32× synthetic pilots and compares memory at epochs 4, 8 and 16.
