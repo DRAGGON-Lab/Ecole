@@ -50,3 +50,12 @@ ATCG-FM's baseline experiment uses the IUPAC fixed alphabet with BOS and no EOS,
 - The script enforces exact canonical duplicate rejection, not an exhaustive approximate homology search.
 
 See `ADR-001.md` for separation rationale.
+
+## E000 experiment boundary
+
+The standalone E000 scripts live outside the installed package. An artificial task
+generator supplies balanced examples and split fingerprints. The ATCG-FM interpreter
+runs the experiment via its model, trainer, tokenizer, state and checkpoint APIs.
+The standard-library report reads committed metrics. E000 run manifests have a
+separate identity and never enter the historical schema-2 dataset workflow.
+See the [experiment contract](experiments/E000/README.md).

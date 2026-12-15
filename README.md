@@ -63,3 +63,9 @@ Keep dataset bytes in an object store (the current lab GCS location is `gs://dra
 The production tool is a Python CLI. Containers are optional for portability and not needed for local CPU development. Dataset ingestion and training operate independently.
 
 Licensed under MIT. See [LICENSE](LICENSE).
+
+## E000 synthetic memory experiment
+
+[Run the E000 exercises](experiments/E000/README.md) to compare segmented attention,
+full-context attention and TITANS-MAC on artificial symbols. The standalone driver uses
+the sibling ATCG-FM environment. The Ecole package and historical dataset stay unchanged.

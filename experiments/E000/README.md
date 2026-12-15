@@ -1,0 +1,149 @@
+# E000 · Can adaptive memory recover a cue after 32 symbols?
+
+E000 is an artificial delayed-recall experiment. It accepts no external sequences.
+Run commands below from Ecole's root on macOS or Linux with a sibling ATCG-FM checkout.
+The tested ATCG-FM revision is 1b7bac8. Its lock pins synbio-torch at 890ec32.
+The driver uses that environment directly. Ecole's install stays independent of PyTorch.
+
+## 1 · Establish the controls
+
+```bash
+(cd ../ATCG-FM && uv sync --locked)
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+"$PY" "$E/bench.py" probe --device cpu
+"$PY" "$E/bench.py" probe --device mps
+"$PY" "$E/bench.py" start --stage smoke --model short --root runs/lesson
+"$PY" "$E/report.py" --root runs/lesson
+```
+
+Each probe times three complete training steps after one warm-up. MPS timing synchronizes
+the device. CPU uses one PyTorch thread. The projected seconds cover a single model
+and task, excluding evaluation, warm-up, data construction and checkpoints.
+
+Each example starts a new stream. The record has 64 targets, including two Q markers on
+the structured tasks. The tokenizer adds a start input and no end target. For recall,
+a uniform digit d appears four times, followed by Q, d, 56 independent uniform digits,
+Q and d. For local copy, the final answer is the last distractor. For random, all
+64 positions are independent uniform digits. Random has no Q positions.
+
+**Exercise.** Inspect the last query through the model's eyes.
+
+```bash
+(cd experiments/E000 && python3 -c 'from tasks import examples
+for row in examples("recall","validation",4):
+    print(row[:6], row[31:-1], "answer", row[-1])')
+```
+
+The input shifts by one, so the second segment starts with the 32nd symbol. The four
+suffixes are identical and the four answers differ. Each deterministic short-context
+prediction therefore gets one of four correct. The driver checks this property on
+validation and test for both short attention and segment-reset MAC. In the random task
+25% is an expectation, not an exact constraint. Two bits per independent uniform digit
+is the entropy floor. The classifier also assigns probability to non-digit tokens.
+
+## 2 · Learn to interrupt a run
+
+```bash
+"$PY" "$E/bench.py" start --model mac --horizon 1 --pause-at 1 --root runs/lesson
+"$PY" "$E/bench.py" resume --model mac --horizon 1 --root runs/lesson
+"$PY" "$E/report.py" --root runs/lesson
+```
+
+After step one, eight half-finished streams have live memory. Horizon one detaches that
+memory before the next step. Horizon two lets the final query's gradient reach the first
+segment within one optimizer update. At length 64 and horizon two each global step
+covers eight examples, or 512 targets. MAC uses microbatches of two, attention eight.
+At horizon one, short attention and MAC see 256 targets per update, doubling optimizer
+steps. Treat this as a sensitivity analysis with an update-frequency confound.
+
+Press Ctrl+C once or send SIGTERM to request a pause at the next safe boundary. A second
+interrupt aborts. During validation the current evaluation finishes before a graceful
+exit. Use identical arguments with resume, omitting --pause-at, which is an absolute
+completed step. Start refuses populated folders. Copy the entire folder when relocating.
+Run only trusted local checkpoints. The driver binds the data, architecture, settings,
+PyTorch version, driver source hashes and ATCG revision to the checkpoint identity.
+
+Each runs/E000 subdirectory contains run.json, metrics.jsonl, a writer lock, two rolling
+checkpoint files after the first update that triggers a save, and an atomic checkpoints.json
+index. The initial state, epoch boundaries, explicit pauses and five-minute intervals
+are committed. After a crash only committed work survives. Recovery checks file hashes,
+falls back to the previous entry and discards any later uncommitted log tail.
+The HTML report uses only committed rows. Preserve the index and log alongside weights.
+
+## 3 · Run the pilot
+
+```bash
+"$PY" "$E/matrix.py" controls
+"$PY" "$E/bench.py" start --stage pilot --model mac --task local
+"$PY" "$E/report.py"
+```
+
+The matrix command prints commands for review. It does not launch training. Use a fresh
+--root for independent reruns. The default device is CPU and the default task is recall.
+The report path is runs/E000/report.html. The generator fixes the dataset across model
+seeds. Each task, split and length has its own deterministic random stream. Dataset
+sizes share examples, so results across scales are correlated.
+
+| Stage | Train sequences | Validation | Test | Epochs | Training symbols per epoch at L64 |
+|---|---:|---:|---:|---:|---:|
+| smoke | 64 | 16 | 16 | 2 | 4,096 |
+| pilot | 1,024 | 256 | 512 | 4 | 65,536 |
+| study | 4,096 | 1,024 | 2,048 | 8 | 262,144 |
+| large | 16,384 | 1,024 | 2,048 | 8 | 1,048,576 |
+| extended | 65,536 | 1,024 | 2,048 | 16 | 4,194,304 |
+
+Smoke uses width 32. Other stages use width 64. Use --scale nano, micro or small
+to specify widths 32, 64 or 128. Models use two layers and four heads. Micro uses
+feed-forward widths 568 and 160 for attention and MAC. This is a whole-block comparison.
+The default schedule is constant AdamW at 0.0003, weight decay 0.1, gradient clipping
+1 and FP32. The loss covers all symbols. Accuracy considers digits only. Log loss
+includes all nine vocabulary entries. Per-example mean loss is target-weighted
+because each example in a run has equal length.
+
+**Exercise.** Compare accuracy at position 6 and the final position. The same cue is
+easy to predict locally. A single missed final answer can barely move all-symbol loss.
+
+## 4 · Freeze the research protocol
+
+The primary outcome is final-epoch delayed digit accuracy. Compare adaptive MAC with
+its segment-reset evaluation on identical held-out quartets. Report the absolute
+difference and use full-context attention as the task-solvability check. Short attention
+provides the visibility control. Reset removes all recurrent information, including
+projection histories. This contrast cannot attribute an effect solely to fast weights.
+
+Use the pilot for development. Freeze code and hypotheses before the confirmatory
+study. Print the three-seed grid and optional later length sweep with the commands below.
+
+```bash
+"$PY" "$E/matrix.py" confirm
+"$PY" "$E/matrix.py" length
+```
+
+After all study runs complete and decisions are frozen, evaluate each matching final
+checkpoint once, replacing start with test in the corresponding command. For example,
+
+```bash
+"$PY" "$E/bench.py" test --stage study --model mac --seed 17
+"$PY" "$E/report.py"
+```
+
+The test command writes test.json and refuses repeat evaluation. Report final scores
+for seeds 17, 42 and 73 with mean and sample SD. The report's quartet standard error
+describes sampling variability across independent distractors within a seed. Compare
+paired group scores on the same examples. Three seeds provide limited evidence.
+Longer lengths retrain on more targets at fixed sequence count and change the number of
+updates for segmented models. These are exploratory comparisons, not an isolated
+estimate of forgetting or zero-shot transfer. No biological conclusion follows.
+
+## Checks
+
+```bash
+.venv/bin/python -m pytest
+"$PY" -m pytest experiments/E000/test_runtime.py -q -s
+```
+
+CPU tests demand exact equality after interruption and recovery. The conditional MPS
+test compares optimizer and weight tensors at absolute tolerance 1e-5 and relative
+tolerance 1e-4, recording maximum weight error. These local checks do not establish
+cross-device determinism.

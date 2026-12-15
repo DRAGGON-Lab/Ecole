@@ -20,3 +20,28 @@ def test_e000_budgets_and_controls():
                     group = split[i : i + 4]
                     assert len({x[31:-1] for x in group}) == 1
                     assert {x[-1] for x in group} == set("0123")
+
+
+def test_matrix_is_balanced():
+    from experiments.E000.matrix import grid
+
+    for phase, expected in [("controls", 9), ("confirm", 15), ("length", 12)]:
+        runs = list(grid(phase))
+        assert len(runs) == len(set(runs)) == expected
+        for stage, task, model, horizon, seed, length in runs:
+            assert stage in BUDGETS
+            if phase == "confirm":
+                assert task == "recall" and length == 64
+                assert seed in (17, 42, 73)
+                assert model != "full" or horizon == 2
+    assert {x[4] for x in grid("confirm")} == {17, 42, 73}
+
+
+def test_matched_quartets_all_lengths():
+    from experiments.E000.tasks import examples
+
+    for length in (64, 128, 256, 512, 1024):
+        rows = examples("recall", "validation", 4, length)
+        assert all(len(r) == length for r in rows)
+        assert len({r[31:-1] for r in rows}) == 1
+        assert len({r[-1] for r in rows}) == 4
