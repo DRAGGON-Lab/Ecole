@@ -64,7 +64,7 @@ def quartet(model, rows):
     return results
 
 
-def run(folder):
+def load_validation(folder):
     torch.set_num_threads(1)
     spec = json.loads((folder / "run.json").read_text())
     ref = json.loads((folder / "checkpoints.json").read_text())[0]
@@ -83,6 +83,11 @@ def run(folder):
     model, loaded = load_model_checkpoint(path)
     if loaded.experiment_state["dataset_fingerprint"] != spec["identity"]:
         raise ValueError("wrong experiment")
+    return model, rows, ref, fingerprint
+
+
+def run(folder):
+    model, rows, ref, fingerprint = load_validation(folder)
     groups = [quartet(model, rows[i : i + 4]) for i in range(0, len(rows), 4)]
     summary = {}
     for case in groups[0]:

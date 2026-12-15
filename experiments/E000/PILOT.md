@@ -80,3 +80,51 @@ This probes information crossing one boundary. Momentum or histories could still
 matter when forming or reading those weights. The task repeats the cue and the
 experiment uses one rotation and one checkpoint. It does not identify a unique
 storage location within a block or establish general long-term recall.
+
+## E000.3 · What happens one segment beyond training?
+
+The frozen seed-17 epoch-four model picked digit 0 on **every** extended example,
+including the exploratory 96-symbol follow-up. The four answers occur equally often.
+A constant prediction is therefore correct 64 times out of 256 at each length.
+
+| Symbols | Segments | Inserted digits | Correct | Mean answer loss (bits) |
+|---:|---:|---:|---:|---:|
+| 64 | 2 | 0 | 256 | 0.2575 |
+| 96 (follow-up) | 3 | 32 | 64 | 7.7127 |
+| 128 | 4 | 64 | 64 | 6.0910 |
+| 256 | 8 | 192 | 64 | 4.7280 |
+| 512 | 16 | 448 | 64 | 4.6061 |
+| 1,024 | 32 | 960 | 64 | 4.5469 |
+
+The experiment holds learned parameters fixed. MAC still updates its per-example
+memory. After the first 32 inputs, each quartet receives a common prefix of a
+deterministic random digit stream. The original final 32 inputs, including Q, are
+unchanged. Each query runs on a separate branch. No query updates reach the next
+length. Reset needs only one evaluation per quartet because the final segment is
+identical across lengths. The 64-symbol and reset predictions reproduced the prior
+probe exactly. The same 64 validation quartets appear throughout, so lengths are
+paired. Test data remains reserved.
+
+**Lesson.** Chance accuracy can hide systematic mistakes. A uniform four-digit
+predictor would cost two bits per answer. The much larger 96-symbol loss indicates
+low probabilities for correct answers on some examples. Loss uses all nine logits,
+while accuracy ranks only the digits. The model may still encode the cue even if
+the winning digit is constant. This experiment cannot distinguish overwritten
+memory from failure to read it, or locate a precise forgetting threshold.
+The next diagnostic is to compare the final answer after allowing or withholding
+memory writes during just the inserted segment.
+
+Reproduce from the Ecole root with the saved pilot. Four workers are optional.
+The main chart excludes the post-hoc midpoint.
+
+```bash
+E=experiments/E000
+D=runs/E000/pilot-micro-recall-mac-L64-H2-17-cpu
+../ATCG-FM/.venv/bin/python "$E/retention.py" --workers 4
+../ATCG-FM/.venv/bin/python "$E/retention.py" --workers 4 --midpoint
+.venv/bin/python "$E/retention_plot.py" "$D/retention.json"
+```
+
+Inspect retention.json and midpoint.json in the run directory. For each quartet
+compare the four predictions at length 64 with the 96-symbol predictions. The
+extra_sha256 field identifies the complete distractor stream before truncation.

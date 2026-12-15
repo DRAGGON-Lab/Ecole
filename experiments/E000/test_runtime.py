@@ -145,3 +145,31 @@ def test_memory_probe(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="identical"):
         memory_probe.quartet(None, bad)
     assert not (folder / "test.json").exists()
+
+
+def test_retention_matches_independent_forward(monkeypatch):
+    import random
+
+    import retention
+    from tasks import examples
+
+    bench.ready("cpu")
+    model = bench.make("mac", "nano", 64, "cpu", 17).model.eval()
+    rows = examples("recall", "validation", 4)
+    monkeypatch.setattr(retention, "LENGTHS", (64, 128))
+    result = retention.probe(model, rows, 0)
+    assert result["reset"]["accuracy"] == 0.25
+    rng = random.Random("E000-retention-v1/0")
+    extra = "".join(rng.choices("0123", k=64))
+    midpoint = retention.probe(model, rows, 0, midpoint=True)
+    assert midpoint["extra_sha256"] == result["extra_sha256"]
+    result["lengths"].update(midpoint["lengths"])
+    for length in (64, 96, 128):
+        # BOS occupies the first input position. Insert after 31 original symbols.
+        records = [r[:31] + extra[: length - 64] + r[31:] for r in rows]
+        ids = torch.tensor([bench.TOK.encode(r, add_bos=True) for r in records])
+        states = None
+        for j in range(0, length, 32):
+            out = model.forward_segment(ids[:, j : j + 32], states)
+            states = tuple(s.detach() for s in out.states)
+        assert result["lengths"][length] == retention.score(out.logits[:, -1].detach())
