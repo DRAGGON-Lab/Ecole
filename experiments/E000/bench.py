@@ -36,13 +36,13 @@ def revision(path):
     return subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
 
 
-def make(name, scale, length, device, seed):
+def make(name, scale, length, device, seed, tokenizer=TOK):
     random.seed(seed)
     torch.manual_seed(seed)
     d, a, m = SIZES[scale]
     mac = name == "mac"
     segment = length if name == "full" else 32
-    shared = dict(vocab_size=TOK.vocab_size, d_model=d, n_heads=4, n_layers=2)
+    shared = dict(vocab_size=tokenizer.vocab_size, d_model=d, n_heads=4, n_layers=2)
     cfg = (
         titans_mac_tiny(**shared, segment_length=segment)
         if mac
@@ -60,13 +60,15 @@ def make(name, scale, length, device, seed):
         precision="float32",
         seed=seed,
     )
-    return OrderedComparisonTrainer(model, pad_id=TOK.pad_id, segment_length=segment, config=opt)
+    return OrderedComparisonTrainer(
+        model, pad_id=tokenizer.pad_id, segment_length=segment, config=opt
+    )
 
 
-def dataset(rows, segment, horizon):
+def dataset(rows, segment, horizon, tokenizer=TOK):
     return OrderedCausalStreamDataset(
         [SequenceRecord(str(i), r) for i, r in enumerate(rows)],
-        TOK,
+        tokenizer,
         segment_length=segment,
         gradient_horizon=horizon,
         include_bos=True,
@@ -108,13 +110,15 @@ def step(t, batch):
     )
 
 
-def evaluate(t, rows, reset=False):
+def evaluate(t, rows, reset=False, tokenizer=TOK):
     model = t.model.eval()
     L = t.segment_length
     scores = []
+    predictions = []
     for start in range(0, len(rows), BATCH):
         ids = torch.tensor(
-            [TOK.encode(x, add_bos=True) for x in rows[start : start + BATCH]], device=t.device
+            [tokenizer.encode(x, add_bos=True) for x in rows[start : start + BATCH]],
+            device=t.device,
         )
         states = None
         logits = []
@@ -127,6 +131,8 @@ def evaluate(t, rows, reset=False):
         z = torch.cat(logits, dim=1)
         nll = -z.log_softmax(-1).gather(-1, y.unsqueeze(-1)).squeeze(-1)
         correct = z[:, :, :4].argmax(-1).eq(y)
+        if tokenizer is not TOK:
+            predictions.extend(z[:, -1, :4].argmax(-1).tolist())
         scores.append(
             torch.stack([correct[:, 5], correct[:, -1], nll[:, -1], nll.mean(1)], dim=1).cpu()
         )
@@ -134,6 +140,16 @@ def evaluate(t, rows, reset=False):
     local, final, loss, mean = x.mean(0).tolist()
     if not torch.isfinite(x).all():
         raise FloatingPointError("nonfinite validation")
+    if predictions:
+        import selective
+
+        return dict(
+            local=local,
+            final=final,
+            final_bits=loss / math.log(2),
+            bits=mean / math.log(2),
+            **selective.diagnostics(rows, predictions),
+        )
     groups = x[:, 1].reshape(-1, 4).mean(1).tolist()
     return dict(
         local=local,
@@ -185,11 +201,21 @@ def digest(path):
 
 def train(a):
     ready(a.device)
-    b = BUDGETS[a.stage]
+    tokenizer, build, budgets = TOK, partitions, BUDGETS
+    sources = ["bench.py", "tasks.py"]
+    if a.task == "selective":
+        import selective
+
+        tokenizer = FixedAlphabetTokenizer(alphabet=selective.ALPHABET)
+        build, budgets = selective.partitions, selective.BUDGETS
+        sources.append("selective.py")
+    if a.stage not in budgets:
+        raise ValueError(f"{a.task} supports {list(budgets)}")
+    b = budgets[a.stage]
     scale = a.scale or b.scale
-    rows, hashes = partitions(a.task, b, a.length)
-    t = make(a.model, scale, a.length, a.device, a.seed)
-    ds = dataset(rows["train"], t.segment_length, a.horizon)
+    rows, hashes = build(a.task, b, a.length)
+    t = make(a.model, scale, a.length, a.device, a.seed, tokenizer)
+    ds = dataset(rows["train"], t.segment_length, a.horizon, tokenizer)
     spec = dict(
         version=1,
         stage=a.stage,
@@ -206,7 +232,7 @@ def train(a):
         state=t.model.recurrent_state_elements(),
         model_config=t.model.config.to_dict(),
         torch=str(torch.__version__),
-        code=[digest(HERE / f) for f in ("bench.py", "tasks.py")],
+        code=[digest(HERE / f) for f in sources],
         atcg=revision(Path(atcg.models.__file__).parent),
     )
     identity = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
@@ -229,8 +255,13 @@ def train(a):
                 raise FileExistsError(f"{root} exists. Use resume")
             atomic(manifest, dict(identity=identity, ecole=revision(HERE), **spec))
         else:
-            if json.loads(manifest.read_text())["identity"] != identity:
-                raise ValueError("incompatible experiment")
+            recorded = json.loads(manifest.read_text())["identity"]
+            if recorded != identity:
+                from compatibility import compatible
+
+                if not compatible(spec, recorded):
+                    raise ValueError("incompatible experiment")
+                identity = recorded
             for item in json.loads(index.read_text()):
                 path = root / item["file"]
                 if path.exists() and digest(path) == item["sha256"]:
@@ -252,7 +283,7 @@ def train(a):
                     raise ValueError("test requires final epoch")
                 if (root / "test.json").exists():
                     raise FileExistsError("test already recorded")
-                scores = assess(t, rows["test"], a)
+                scores = assess(t, rows["test"], a, tokenizer)
                 atomic(root / "test.json", dict(checkpoint=prev, **scores))
                 print(root, summary(scores))
                 return
@@ -328,7 +359,7 @@ def train(a):
                         or t.state.tokens_seen != (epoch + 1) * b.train * a.length
                     ):
                         raise ValueError("stream boundary or target mismatch")
-                    scores = assess(t, rows["validation"], a)
+                    scores = assess(t, rows["validation"], a, tokenizer)
                     state.update(epoch=epoch + 1, global_batch_index=0)
                     emit(
                         dict(
@@ -352,10 +383,14 @@ def summary(scores):
     return {k: round(v["final"], 4) for k, v in scores.items()}
 
 
-def assess(t, rows, a):
-    scores = {"normal": evaluate(t, rows)}
+def assess(t, rows, a, tokenizer=TOK):
+    scores = {"normal": evaluate(t, rows, tokenizer=tokenizer)}
     if a.model == "mac":
-        scores["reset"] = evaluate(t, rows, True)
+        scores["reset"] = evaluate(t, rows, True, tokenizer)
+    if a.task == "selective" and a.model != "full":
+        control = scores.get("reset", scores["normal"])["programs"]
+        if any(control[k] != 0.25 for k in ("K", "KKK")):
+            raise ValueError("selective chance control failed")
     if (
         a.task == "recall"
         and a.model != "full"
@@ -371,14 +406,17 @@ def parse(args=None):
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu")
     p.add_argument("--model", choices=MODELS, default="short")
     p.add_argument("--stage", choices=BUDGETS, default="smoke")
-    p.add_argument("--task", choices=TASKS, default="recall")
+    p.add_argument("--task", choices=(*TASKS, "selective"), default="recall")
     p.add_argument("--scale", choices=SIZES)
     p.add_argument("--length", type=int, choices=[64, 128, 256, 512, 1024], default=64)
     p.add_argument("--horizon", type=int, choices=[1, 2], default=2)
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--pause-at", type=int)
     p.add_argument("--root", type=Path, default=HERE.parents[1] / "runs" / "E000")
-    return p.parse_args(args)
+    parsed = p.parse_args(args)
+    if parsed.task == "selective" and parsed.root == p.get_default("root"):
+        parsed.root = parsed.root.with_name("E0008")
+    return parsed
 
 
 if __name__ == "__main__":
