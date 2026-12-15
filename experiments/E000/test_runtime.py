@@ -125,3 +125,23 @@ def test_mps_memory_resume(tmp_path, monkeypatch):
     for key in ("model_state", "optimizer_state"):
         torch.testing.assert_close(ref[key], end[key], atol=1e-5, rtol=1e-4)
     assert ref["training_state"] == end["training_state"]
+
+
+def test_memory_probe(tmp_path, monkeypatch):
+    import memory_probe
+    from tasks import examples
+
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 1, "nano"))
+    bench.train(bench.parse(["start", "--model", "mac", "--root", str(tmp_path)]))
+    folder = next(tmp_path.iterdir())
+    memory_probe.run(folder)
+    data = json.loads((folder / "memory_probe.json").read_text())
+    assert len(data["quartets"]) == 2
+    assert data["summary"]["reset"]["original"] == 0.25
+    for group in data["quartets"]:
+        assert group["whole"]["donor"] == group["carry"]["original"]
+    bad = examples("recall", "validation", 4)
+    bad[0] = bad[0][:32] + "Q" + bad[0][33:]
+    with pytest.raises(ValueError, match="identical"):
+        memory_probe.quartet(None, bad)
+    assert not (folder / "test.json").exists()

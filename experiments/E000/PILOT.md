@@ -40,3 +40,43 @@ The two-step MPS restart test measured a maximum absolute weight difference of
 damage to the latest checkpoint.
 
 See the [walkthrough](README.md) for the generator, controls and separate study grid.
+
+## Lesson · Which part of memory carries the answer?
+
+Run this from Ecole after completing the CPU recall pilot with seed 17.
+
+```bash
+../ATCG-FM/.venv/bin/python experiments/E000/memory_probe.py
+```
+
+The probe verifies the checkpoint and validation hashes, then writes memory_probe.json
+beside the checkpoint. It preserves the trained parameters and changes only the
+runtime state entering the second segment. No optimizer updates or test examples
+are used. Results below are exploratory, from epoch 4 (step 512).
+
+Take four examples with cues 0, 1, 2 and 3. Their second-segment inputs are identical.
+Rotate the states by one row so that the donor cues become 1, 2, 3 and 0.
+For each intervention, predict whether the answer follows the original cue or the donor.
+
+| State entering segment two | First quartet predictions | Original accuracy | Donor agreement | Original target loss (bits) |
+|---|---|---:|---:|---:|
+| Unchanged | 0 1 2 3 | 100% | 0% | 0.2575 |
+| Reset | 0 0 0 0 | 25% | 25% | 3.0890 |
+| Entire donor state | 1 2 3 0 | 0% | 100% | 4.5529 |
+| Donor fast weights | 1 2 3 0 | 0% | 100% | 4.5152 |
+| Donor momentum | 0 1 2 3 | 100% | 0% | 0.2576 |
+| Donor projection histories | 0 1 2 3 | 100% | 0% | 0.2575 |
+| Donor fast weights and momentum | 1 2 3 0 | 0% | 100% | 4.5528 |
+
+Accuracy and loss summarize 64 quartets (256 examples). Digit accuracy is four-way.
+Loss is the mean of −log₂ p(original answer) over the full vocabulary. A reset
+model must get one answer right per quartet, even if it confidently favors one
+digit. That explains why 25% accuracy can coincide with more than two bits of loss.
+
+Swapping the entire state checks that permutation behaves as expected. The selective
+swap is more informative. Changing only the fast weights in both blocks redirected
+all predictions. Momentum slightly altered loss without flipping the winning digit.
+This probes information crossing one boundary. Momentum or histories could still
+matter when forming or reading those weights. The task repeats the cue and the
+experiment uses one rotation and one checkpoint. It does not identify a unique
+storage location within a block or establish general long-term recall.
