@@ -166,3 +166,72 @@ From the Ecole root, first run the midpoint command above if needed, then run
 
 The driver checks the checkpoint, validation and distractor hashes, then writes
 forgetting.json beside midpoint.json. It never trains or opens the held-out test.
+
+## E000.5 · When does recall fail, and which layer can rescue it?
+
+The first error appeared at write 7. By write 19, the model predicted digit zero
+on all 256 validation examples. This is a curve of fast-weight interventions, not
+a sequence-length threshold. We replayed the same final query with both blocks'
+fast weights saved after each distractor write, holding momentum and projection
+histories at their pre-distraction values. The query itself used adaptive writes.
+The zero-write point replicated the original 64-symbol result. The final point
+replicated E000.4 condition E, which differs from ordinary evaluation.
+
+| Distractor writes | Correct | Accuracy | SE across 64 quartets (pp) | Answer loss (bits) |
+|---:|---:|---:|---:|---:|
+| 0 | 256 | 100% | 0 | 0.2575 |
+| 6 | 256 | 100% | 0 | 0.2924 |
+| 7 | 255 | 99.61% | 0.39 | 0.3191 |
+| 10 | 235 | 91.80% | 1.68 | 0.5807 |
+| 12 | 172 | 67.19% | 3.19 | 1.0549 |
+| 14 | 113 | 44.14% | 2.54 | 1.6740 |
+| 16 | 76 | 29.69% | 1.23 | 2.2404 |
+| 19 | 64 | 25% | 0 | 2.8963 |
+| 32 | 64 | 25% | 0 | 4.6030 |
+
+A separate intervention used the ordinary state after 32 writes and replaced only
+the named layer's fast weights with their pre-distraction values.
+
+| Restored weights | Correct | Answer loss (bits) |
+|---|---:|---:|
+| Neither | 64 | 7.7127 |
+| Layer 1 only | 256 | 1.0273 |
+| Layer 2 only | 64 | 7.4665 |
+| Both (E000.4 C) | 256 | 0.3204 |
+
+Layer 1 restoration was sufficient to recover all winning digits on this checkpoint.
+Restoring layer 2 as well improved probability assignments. Neither observation
+establishes a unique location for the cue or proves erasure.
+
+| Measurement | Layer 1 | Layer 2 |
+|---|---:|---:|
+| Weight norm, write 1 → 32 | 9.931 → 9.551 | 9.335 → 9.061 |
+| Cosine to initial weights at write 32 | 0.98291 | 0.99691 |
+| Mean weight change norm | 0.06006 | 0.02645 |
+| Mean momentum norm | 0.05852 | 0.02398 |
+| Mean decay gate α | 0.001069 | 0.001220 |
+| Mean momentum gate η | 0.894134 | 0.888986 |
+| Mean learning-rate gate θ | 0.001196 | 0.001140 |
+
+Norms are Euclidean over flattened fast parameters or momentum. Each projection
+channel contributes once to each gate mean. Averages can hide channel-specific
+changes. These observations do not identify which gate causes the error.
+
+**Exercise.** Move the chart slider to write 14. Layer 1 cosine is still 0.99617
+while recall is 44.14%. Global similarity measures the direction of the whole
+weight vector. Some changes can alter the winning digit while barely changing
+that direction. Compare writes 19 and 32 to see confidence change at fixed accuracy.
+
+Run from the Ecole root after E000.4. The temporary write observer depends on the
+pinned synbio-torch implementation. The script checks exact equality of observed
+and unobserved final-position logits and all recurrent tensors for the middle segment.
+It checks the ordinary and post-fast-only results against E000.4 for every quartet.
+
+```bash
+D=runs/E000/pilot-micro-recall-mac-L64-H2-17-cpu
+../ATCG-FM/.venv/bin/python experiments/E000/dynamics.py --workers 4
+.venv/bin/python experiments/E000/dynamics_plot.py "$D/dynamics.json"
+```
+
+Open dynamics.html in the run directory. The JSON contains per-quartet results
+and all 33 snapshots. Only seed 17 validation was used. The test remains reserved.

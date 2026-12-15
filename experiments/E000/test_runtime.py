@@ -205,3 +205,26 @@ def test_swap_fast_preserves_other_components():
         assert new.surprise is old.surprise
         for name in FIELDS["history"]:
             assert getattr(new, name) is getattr(old, name)
+
+
+def test_write_trace_matches_reference():
+    import dynamics
+    import forgetting
+    from tasks import examples
+
+    bench.ready("cpu")
+    trainer = bench.make("mac", "nano", 64, "cpu", 17)
+    model = trainer.model.eval()
+    rows = examples("recall", "validation", 4)
+    prior = forgetting.intervene(model, rows, 0)
+    trace = dynamics.measure(model, rows, 0, prior, (0, 1, 32))
+    assert trace["curve"][32] == prior["scores"]["post_fast_only"]
+    assert trace["cases"]["adaptive"] == prior["scores"]["adaptive"]
+    assert trace["curve"][0]["accuracy"] == bench.evaluate(trainer, rows * 2)["final"]
+    for block, steps in zip(model.blocks, trace["layers"], strict=True):
+        assert "_write" not in vars(block.mac.memory)
+        assert len(steps) == 32
+        for step in steps:
+            assert all(0 <= step[k] <= 1 for k in ("alpha", "eta", "theta"))
+            assert -1 <= step["cosine"] <= 1
+            assert step["norm"] > 0 and step["update"] > 0
