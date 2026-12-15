@@ -72,3 +72,6 @@ the sibling ATCG-FM environment. The Ecole package and historical dataset stay u
 
 [E000.8](experiments/E000/README.md#7--e0008-selective-memory) tests whether a
 model can keep or replace a digit when only the final instruction changes.
+
+[E000.9](experiments/E000/README.md#8--e0009-final-answer-supervision)
+compares 1×, 8× and 32× training weights on the same final-answer task.

@@ -66,3 +66,9 @@ The driver includes the generator digest in these run identities. The standalone
 report reads committed validation metrics under `runs/E0008`. The compatibility
 check permits the specific previous driver digest for the three original tasks
 only when all other identity fields match. No release manifest changes.
+
+E000.9 uses the ATCG-FM ordered trainer's optional final target weight. The
+driver fingerprints that weight and runtime source for selective runs with
+explicit weights. Validation stays unweighted. The standard-library comparison
+reads the committed runs for all three weights and can verify 1× control
+scores against E000.8. No installed Ecole package dependencies change.

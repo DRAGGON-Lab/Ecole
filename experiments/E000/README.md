@@ -341,3 +341,89 @@ from learning the last command alone. Inspect RKK, KRK and RRK for retention
 of a previous write, and compare K and KKK with reset for cross-segment recall.
 The 40 validation contexts share candidates and noise within groups of eight.
 Treat seed variation as training variability on the same examples.
+
+## 8 · E000.9 final-answer supervision
+
+**Question.** Can the same models learn conditional writes when an error on
+the final answer contributes more to training? This changes the relative
+importance of one existing label. The number of labels stays fixed.
+
+The primary outcome is epoch-four validation **Both** on the same 144
+changed-answer pairs as E000.8. Compare within each training seed first.
+The secondary outcomes are digit accuracy by program, overall digit accuracy
+and final-answer bits. Test remains reserved. MAC reset is an evaluation
+condition on each trained MAC checkpoint.
+
+For an example with 64 target losses, weight the last loss by w and divide the
+sum by 63 + w. ATCG-FM normalizes over the entire global batch, including all
+microbatches. Only a true stream ending receives extra weight. The early query
+and the end of the first segment retain unit weight. There is no EOS target.
+Training loss now measures the weighted objective. Use unweighted validation
+bits for comparisons between conditions.
+
+| Weight | Final answer share | Other 63 targets combined |
+|---|---:|---:|
+| 1 | 1.56% | 98.44% |
+| 8 | 11.27% | 88.73% |
+| 32 | 33.68% | 66.32% |
+
+### Reproduce or resume
+
+Use the sibling ATCG-FM environment from section 1 at base revision 1b7bac8.
+The [weighting branch](https://github.com/DRAGGON-Lab/ATCG-FM/pull/4) lives
+in a separate worktree. The pilot used dba4846. The follow-up commit changes
+tests only. Keep the worktree at the recorded revision for resume.
+
+```bash
+# From Ecole. Skip the fetch and add if the pinned worktree already exists.
+git -C ../ATCG-FM fetch origin refs/pull/4/head
+git -C ../ATCG-FM worktree add --detach "$PWD/runs/ATCG-FM-E0009" dba48467f2840e3e862c94262aee0f282093eb7e
+```
+
+Run the next commands in a fresh shell so earlier E000 studies continue to
+use their own ATCG-FM checkout.
+
+```bash
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src"
+"$PY" "$E/bench.py" start --task selective --answer-weight 32 --model mac --pause-at 2 --root runs/lesson9
+"$PY" "$E/bench.py" resume --task selective --answer-weight 32 --model mac --root runs/lesson9
+```
+
+For a new pilot use all 27 conditions below. A single Ctrl+C requests a
+checkpoint at the end of the active optimizer step. For individual runs,
+repeat that command with `resume` and the same weight, model and seed.
+The loop is for a fresh run directory. Use the individual command for
+interactive pauses.
+
+```bash
+for w in 1 8 32; do
+  for seed in 17 42 73; do
+    for model in short full mac; do
+      "$PY" "$E/bench.py" start --stage pilot --task selective --answer-weight "$w" --seed "$seed" --model "$model"
+    done
+  done
+done
+```
+
+The default directory is `runs/E0009/w{weight}/{run}`. Each manifest includes
+`answer_weight`, the ATCG-FM revision and the SHA-256 of the loaded ordered
+trainer source. E000.8 manifests are unchanged. The report checks the committed
+checkpoint digest, run identity, exposure, settings and pairing denominators.
+
+```bash
+python3 experiments/E000/supervision.py --baseline runs/E0008
+open runs/E0009/supervision.html
+```
+
+Omit `--baseline` on a machine without E000.8. When supplied, the report checks
+every 1× validation epoch against its earlier counterpart. The CSV contains
+one row per model or reset condition, weight, epoch and seed.
+
+**Exercise.** Select the short Transformer at weight 32 by reading its row.
+Four starting digits produce the same visible suffix on K and KKK. Even a
+perfect predictor of the eight other programs gets at most
+(8 + 0.25 + 0.25) / 10 = 85% overall. Now compare KKK with RKK. In which
+case does the second segment contain all information needed to answer?

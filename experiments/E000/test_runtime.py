@@ -362,3 +362,49 @@ def test_legacy_driver():
     assert compatibility.compatible(spec, recorded)
     assert not compatibility.compatible({**spec, "seed": 42}, recorded)
     assert not compatibility.compatible({**spec, "code": ["unknown", "tasks"]}, recorded)
+
+
+def test_weighted_mac_resume(tmp_path):
+    import inspect
+
+    if (
+        "final_target_weight"
+        not in inspect.signature(bench.OrderedComparisonTrainer.train_global_batch).parameters
+    ):
+        pytest.skip("E000.9 requires the ATCG-FM weighting branch")
+
+    def run(key, action, pause=0, weight=32):
+        args = bench.parse(
+            [
+                action,
+                "--task",
+                "selective",
+                "--model",
+                "mac",
+                "--answer-weight",
+                str(weight),
+                "--root",
+                str(tmp_path / key),
+                "--pause-at",
+                str(pause),
+            ]
+        )
+        bench.train(args)
+        return checkpoint(args.root)
+
+    direct = run("direct", "start")
+    run("cut", "start", 2)
+    (tmp_path / "cut" / "w32").rename(tmp_path / "cut" / "w8")
+    with pytest.raises(ValueError, match="incompatible"):
+        run("cut", "resume", weight=8)
+    (tmp_path / "cut" / "w8").rename(tmp_path / "cut" / "w32")
+    resumed = run("cut", "resume")
+    assert resumed["training_state"] == {"step": 10, "tokens_seen": 5120}
+    for field in ("model_state", "optimizer_state", "stream_state", "torch_rng_state"):
+        torch.testing.assert_close(direct[field], resumed[field], atol=0, rtol=0)
+
+
+def test_answer_weight_constraints():
+    for options in ([], ["--task", "selective", "--horizon", "1"]):
+        with pytest.raises(SystemExit):
+            bench.parse(["start", "--answer-weight", "8", *options])

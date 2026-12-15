@@ -1,4 +1,4 @@
-"""Permit only the inspected pre-selective driver for unchanged legacy tasks."""
+"""Allow only reviewed earlier driver digests for unchanged unweighted runs."""
 
 import hashlib
 import json

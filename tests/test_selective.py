@@ -70,3 +70,42 @@ def test_validation_dashboard(tmp_path, monkeypatch):
     events.clear()
     with pytest.raises(ValueError, match="incomplete"):
         report.collect(tmp_path)
+
+
+def test_supervision_report(monkeypatch, tmp_path):
+    import hashlib
+    import json
+
+    from experiments.E000 import supervision
+
+    rows = task.examples("validation", 320)
+    scores = task.diagnostics(rows, [r[-1] for r in rows])
+    scores.update(final=1, final_bits=0)
+    change = False
+
+    def read(folder):
+        weight = int(folder.parent.name[1:])
+        _, _, _, model, _, _, seed, _ = folder.name.split("-")
+        spec = {
+            "model": model,
+            "task": "selective",
+            "seed": int(seed),
+            "answer_weight": weight,
+            "optimizer": {},
+            "hashes": {"train": "changed" if change and weight == 8 else "same"},
+        }
+        identity = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+        events = [
+            {"epoch": i, "targets": i * 81920, "normal": scores, "reset": scores}
+            for i in range(1, 5)
+        ]
+        return dict(spec, identity=identity, ecole="local"), events, 0, {"epoch": 4, "step": 640}
+
+    monkeypatch.setattr(supervision, "read_run", read)
+    records = supervision.collect(tmp_path)
+    assert len(records) == 144
+    assert all(r["both"] == 1 for r in records)
+    assert 'data-key="4-Mean"' in supervision.dashboard(records)
+    change = True
+    with pytest.raises(ValueError, match="settings changed"):
+        supervision.collect(tmp_path)
