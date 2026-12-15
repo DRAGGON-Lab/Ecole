@@ -34,6 +34,13 @@ def advance(model, inputs, states):
     return tuple(s.detach() for s in out.states), out.logits[:, -1].detach()
 
 
+def distractors(index):
+    rng = random.Random(f"E000-retention-v1/{index}")
+    noise = "".join(rng.choices("0123", k=max(LENGTHS) - 64))
+    extra = torch.tensor(TOK.encode(noise)).reshape(-1, 32)
+    return extra, hashlib.sha256(noise.encode()).hexdigest()
+
+
 def probe(model, rows, index, midpoint=False):
     ids = torch.tensor([TOK.encode(r, add_bos=True) for r in rows])
     query = ids[:, 32:-1]
@@ -48,9 +55,7 @@ def probe(model, rows, index, midpoint=False):
     control = score(reset)
     if len(set(control["predictions"])) != 1:
         raise ValueError("reset symmetry broken")
-    rng = random.Random(f"E000-retention-v1/{index}")
-    noise = "".join(rng.choices("0123", k=max(LENGTHS) - 64))
-    extra = torch.tensor(TOK.encode(noise)).reshape(-1, 32)
+    extra, noise_hash = distractors(index)
     results = {}
     if midpoint:
         extra = extra[:1]
@@ -64,7 +69,7 @@ def probe(model, rows, index, midpoint=False):
             states, _ = advance(model, extra[i].repeat(4, 1), states)
     return {
         "index": index,
-        "extra_sha256": hashlib.sha256(noise.encode()).hexdigest(),
+        "extra_sha256": noise_hash,
         "reset": control,
         "lengths": results,
     }

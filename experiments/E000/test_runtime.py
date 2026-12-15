@@ -173,3 +173,35 @@ def test_retention_matches_independent_forward(monkeypatch):
             out = model.forward_segment(ids[:, j : j + 32], states)
             states = tuple(s.detach() for s in out.states)
         assert result["lengths"][length] == retention.score(out.logits[:, -1].detach())
+
+
+def test_forgetting_interventions(tmp_path, monkeypatch):
+    import forgetting
+    import retention
+
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 1, "nano"))
+    bench.train(bench.parse(["start", "--model", "mac", "--root", str(tmp_path)]))
+    folder = next(tmp_path.iterdir())
+    retention.run(folder, midpoint=True)
+    forgetting.run(folder)
+    data = json.loads((folder / "forgetting.json").read_text())
+    assert data["summary"]["reset"]["accuracy"] == 0.25
+    assert data["summary"]["adaptive"]["gain"] == 0
+    prior = json.loads((folder / "midpoint.json").read_text())["quartets"][0]
+    with pytest.raises(ValueError, match="different distractors"):
+        forgetting.check_reference(data["quartets"][0], {**prior, "extra_sha256": "bad"})
+    assert not (folder / "test.json").exists()
+
+
+def test_swap_fast_preserves_other_components():
+    from forgetting import swap_fast
+    from memory_probe import FIELDS
+
+    model = bench.make("mac", "nano", 64, "cpu", 17).model.eval()
+    a, b = model.initial_state(), model.initial_state()
+    (swapped,) = swap_fast((a,), (b,))
+    for old, donor, new in zip(a.blocks, b.blocks, swapped.blocks, strict=True):
+        assert new.fast_weights is donor.fast_weights
+        assert new.surprise is old.surprise
+        for name in FIELDS["history"]:
+            assert getattr(new, name) is getattr(old, name)

@@ -128,3 +128,41 @@ D=runs/E000/pilot-micro-recall-mac-L64-H2-17-cpu
 Inspect retention.json and midpoint.json in the run directory. For each quartet
 compare the four predictions at length 64 with the 96-symbol predictions. The
 extra_sha256 field identifies the complete distractor stream before truncation.
+
+## E000.4 · Does the failure follow the fast weights?
+
+We replayed the same 64 validation quartets from the 96-symbol follow-up.
+The seed-17 epoch-four checkpoint stayed fixed. Every final segment used adaptive
+memory and identical query inputs within each quartet. Both the ordinary and reset
+conditions reproduced the earlier predictions and answer losses.
+
+| Memory entering the final segment | Correct out of 256 | Accuracy | Mean answer loss (bits) |
+|---|---:|---:|---:|
+| A · Ordinary updates during distraction | 64 | 25% | 7.7127 |
+| B · Freeze writes only during distraction | 256 | 100% | 0.2575 |
+| C · Restore only pre-distraction fast weights | 256 | 100% | 0.3204 |
+| D · Reset all state before the query | 64 | 25% | 3.0890 |
+| E · Keep post-distraction fast weights and restore everything else | 64 | 25% | 4.6030 |
+
+**Exercise.** Compare A with C, then C with E. Which component tracks the switch
+between predicting zero for every cue and answering correctly? Both blocks underwent
+the same intervention. C retains momentum and projection histories produced during
+ordinary distraction. E reverses the swap. B holds fast weights and momentum fixed
+while projection histories can still advance. B and C gained 75 percentage points
+over A in every quartet. The paired standard error is zero on this sample, which does
+not measure variation across model seeds.
+
+The choice of fast weights controlled recall in these interventions. The extra segment
+alone did not prevent the final query from working. This does not show whether updates
+erased the cue, suppressed it, or changed how the final segment reads it. The mixed
+states are experimental interventions. Freezing writes here relies on knowing where
+the distractors occur. It does not establish a general memory policy.
+
+From the Ecole root, first run the midpoint command above if needed, then run
+
+```bash
+../ATCG-FM/.venv/bin/python experiments/E000/forgetting.py
+```
+
+The driver checks the checkpoint, validation and distractor hashes, then writes
+forgetting.json beside midpoint.json. It never trains or opens the held-out test.
