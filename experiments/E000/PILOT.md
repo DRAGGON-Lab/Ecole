@@ -274,3 +274,44 @@ can learn when to protect memory.
 loss from 1.6800 to 1.7182 bits. A correct top-ranked digit and high probability on
 the correct answer measure different things. For a follow-up, compare a matched
 write-size control before attributing the improvement to the direction of momentum.
+
+## E000.7 · How much does update magnitude explain?
+
+We evaluated the same three frozen MAC checkpoints on 64 validation quartets
+per seed. There was no new training. The 100%, 90%, 50% and 0% conditions multiply
+the learned momentum gate during distraction. The final two rows match the norm of
+each weight change to a reference run. All ordinary and zero-carry predictions on
+noise reproduced E000.6. The maximum relative error across matched steps was
+0.00076%. See the [equations and reproduction commands](README.md#6--e0007-momentum-and-matched-step-lengths).
+
+| Momentum during noise | Step sizes | Seed 17 | Seed 42 | Seed 73 | Mean | Mean answer bits |
+|---|---|---:|---:|---:|---:|---:|
+| 100% | Own | 25.00% | 88.67% | 57.81% | 57.16% | 4.8555 |
+| 90% | Own | 37.11% | 100% | 96.48% | 77.86% | 2.1605 |
+| 50% | Own | 100% | 100% | 100% | 100% | 0.3783 |
+| 0% | Own | 100% | 99.61% | 100% | 99.87% | 0.2769 |
+| 0% | Match 100% | 25.78% | 99.22% | 96.48% | 73.83% | 1.3463 |
+| 100% | Match 0% | 75.78% | 100% | 100% | 91.93% | 2.6813 |
+
+Changing the size of ordinary updates to the zero-carry reference recovered 34.77
+percentage points on average. The first layer's mean step norm fell from 0.05980
+to 0.01442 and the second layer's from 0.02505 to 0.01170. With ordinary sizes
+fixed, removing carryover still gained 16.67 points on average. The gain ranged
+from 0.78 points on seed 17 to 38.67 on seed 73. At zero-carry sizes, the mean
+gain was 7.94 points. These contrasts depend on the reference path. They are
+not additive shares of a single effect. Momentum also changes update direction
+and the unscaled buffer carried into the query.
+
+**Second cue.** With ordinary updates the winning digit matched the second cue in
+138 of 768 paired presentations. Even before inserting that cue, 110 answers
+already matched it. The net change was 3.65 percentage points. At half carryover
+the model selected the original digit 767 times and the second digit once.
+These are 256 examples reused across three training seeds. No rule specified which
+cue should win. The task tests sensitivity to a competing cue, not whether the
+model can learn an instruction to replace old information. A useful follow-up
+would explicitly distinguish keep and replace trials and balance the two objectives.
+
+**Exercise.** In runs/E000/momentum.html compare seed 17 with seed 73 at ordinary
+step sizes. Then compare half and zero carry on noise. Half carry wins by a single
+answer but has higher mean loss. This pilot provides no basis to select a universally
+optimal gate value. The test partition remains reserved.

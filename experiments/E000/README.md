@@ -202,3 +202,63 @@ The reported standard error within one seed is across distractor quartets. Acros
 seeds the report uses sample SD, keeping initialization and example variability
 separate. The protocol uses validation only. The 64-symbol control has no added
 distractors and is excluded from causal comparisons between gates.
+
+## 6 · E000.7 momentum and matched step lengths
+
+Start with the three completed E000.6 CPU runs and their gates.json files. This
+exercise only evaluates frozen checkpoints. Use the Ecole root as working directory.
+
+```bash
+E=experiments/E000
+for seed in 17 42 73; do
+    D=runs/E000/pilot-micro-recall-mac-L64-H2-${seed}-cpu
+    for task in noise competing; do
+        ../ATCG-FM/.venv/bin/python "$E/momentum.py" --run "$D" --task "$task" --workers 4
+    done
+done
+.venv/bin/python "$E/momentum_report.py"
+```
+
+Open runs/E000/momentum.html. Each run contains momentum_noise.json and
+momentum_competing.json with individual quartet scores and mean step lengths.
+
+### What is a matched step?
+
+For one write, let W denote the incoming fast weights and W' the proposed weights
+after decay and the surprise update. Concatenate all fast tensors in that block.
+The raw step is Δ = W' − W. In a matched condition the new weights are
+
+```text
+W + Δ × (reference step norm / current step norm)
+```
+
+The reference is the measured Euclidean step length for the same example, block
+and position under the other momentum condition. Matching is applied to every one
+of the 32 intervening writes. The surprise buffer keeps the value computed by the
+original update. Its next step therefore starts with the modified weights and the
+unscaled buffer. Matching does not align step directions, final displacement, or
+the state used during the final query. Some individual reference steps can be
+larger or smaller than the proposed step.
+
+Use the unmodified and zero-carry conditions to establish two reference paths.
+Then run zero carry with ordinary step lengths and ordinary carry with zero-carry
+lengths. The 50% and 90% conditions multiply the learned η gate by 0.5 and 0.9.
+All interventions end before the final query. The unmodified and zero-carry noise
+runs must reproduce E000.6 digit predictions and loss. A zero-length step fails
+the experiment because it has no direction.
+
+### What does a competing cue measure?
+
+Each validation quartet shares the original query inputs and the same 32 random
+distractors from E000.3. In the competing task the first six distractors become
+a second cue, e.g. 3333Q3. The remaining 26 are unchanged. Each quartet rotates
+the replacement digit by one, two or three modulo four. Every new digit differs
+from the first and all four are represented. No extra start token is inserted.
+We did not train a rule to answer with the newest cue. A second-cue choice is
+evidence of sensitivity to that cue, not a measure of general learning ability.
+
+**Exercise.** Compare the original-vs-zero momentum difference first at ordinary
+step sizes, then at zero-carry step sizes. Check individual seeds before reading
+the mean. A changed gap indicates that the effect of carryover depends on the
+size of the weight steps. A residual difference can also reflect changes in the
+buffer, subsequent gates or retrieval.

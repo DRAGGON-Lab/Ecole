@@ -284,3 +284,38 @@ def test_gate_run(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Duplicate training seed"):
         gate_report.compare([folder, folder])
     assert not (folder / "test.json").exists()
+
+
+def test_step_length_matching_and_cleanup():
+    import momentum
+    from retention import advance
+
+    bench.ready("cpu")
+    model = bench.make("mac", "nano", 64, "cpu", 17).model.eval()
+    x = torch.arange(32).remainder(4)[None, :]
+    initial, _ = advance(model, x, None)
+    plain, _ = advance(model, x, initial)
+    measured, sizes = momentum.intervene(model, x, initial, 1.0)
+    for a, b in zip(plain[0].blocks, measured[0].blocks, strict=True):
+        torch.testing.assert_close(a.state_dict(), b.state_dict(), rtol=0, atol=0)
+    _, matched = momentum.intervene(model, x, initial, 0.0, sizes)
+    for actual, target in zip(matched, sizes, strict=True):
+        assert len(actual) == 32
+        assert actual == pytest.approx(target, rel=1e-4, abs=1e-7)
+    with pytest.raises(IndexError):
+        momentum.intervene(model, x, initial, 0.0, [[], []])
+    assert all("_write" not in vars(b.mac.memory) for b in model.blocks)
+
+
+def test_competing_cues():
+    import momentum
+
+    for i in range(3):
+        noise, sha, _ = momentum.challenge("noise", i)
+        competing, second_sha, new = momentum.challenge("competing", i)
+        assert sha == second_sha
+        assert torch.equal(noise[:, 6:], competing[:, 6:])
+        assert sorted(new.tolist()) == list(range(4))
+        assert new.ne(torch.arange(4)).all()
+        for row, digit in zip(competing, new.tolist(), strict=True):
+            assert row[:6].tolist() == bench.TOK.encode(str(digit) * 4 + "Q" + str(digit))
