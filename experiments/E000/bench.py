@@ -42,7 +42,7 @@ def make(name, scale, length, device, seed, tokenizer=TOK):
     d, a, m = SIZES[scale]
     mac = name == "mac"
     segment = length if name == "full" else 32
-    shared = dict(vocab_size=tokenizer.vocab_size, d_model=d, n_heads=4, n_layers=2)
+    shared = {"vocab_size": tokenizer.vocab_size, "d_model": d, "n_heads": 4, "n_layers": 2}
     cfg = (
         titans_mac_tiny(**shared, segment_length=segment)
         if mac
@@ -89,25 +89,28 @@ def ready(device):
         torch.set_num_threads(1)
 
 
-def step(t, batch):
+def step(t, batch, answer_weight=None):
     device = t.config.device
     sync(device)
     start = time.perf_counter()
-    row = t.train_global_batch(batch)
+    if answer_weight is None:
+        row = t.train_global_batch(batch)
+    else:
+        row = t.train_global_batch(batch, final_target_weight=answer_weight)
     sync(device)
     elapsed = time.perf_counter() - start
     if not all(map(math.isfinite, [row.loss, row.gradient_norm])):
         raise FloatingPointError("nonfinite global step")
-    return dict(
-        step=row.step,
-        targets=row.tokens_seen,
-        n=row.tokens,
-        loss=row.loss,
-        grad=row.gradient_norm,
-        seconds=elapsed,
-        lr=t.optimizer.param_groups[0]["lr"],
-        mps_bytes=torch.mps.current_allocated_memory() if device == "mps" else None,
-    )
+    return {
+        "step": row.step,
+        "targets": row.tokens_seen,
+        "n": row.tokens,
+        "loss": row.loss,
+        "grad": row.gradient_norm,
+        "seconds": elapsed,
+        "lr": t.optimizer.param_groups[0]["lr"],
+        "mps_bytes": torch.mps.current_allocated_memory() if device == "mps" else None,
+    }
 
 
 def evaluate(t, rows, reset=False, tokenizer=TOK):
@@ -151,14 +154,14 @@ def evaluate(t, rows, reset=False, tokenizer=TOK):
             **selective.diagnostics(rows, predictions),
         )
     groups = x[:, 1].reshape(-1, 4).mean(1).tolist()
-    return dict(
-        local=local,
-        final=final,
-        final_bits=loss / math.log(2),
-        bits=mean / math.log(2),
-        quartet_se=statistics.stdev(groups) / math.sqrt(len(groups)),
-        groups=groups,
-    )
+    return {
+        "local": local,
+        "final": final,
+        "final_bits": loss / math.log(2),
+        "bits": mean / math.log(2),
+        "quartet_se": statistics.stdev(groups) / math.sqrt(len(groups)),
+        "groups": groups,
+    }
 
 
 def probe(device):
@@ -200,6 +203,14 @@ def digest(path):
 
 
 def train(a):
+    if a.answer_weight is not None:
+        import inspect
+
+        if (
+            "final_target_weight"
+            not in inspect.signature(OrderedComparisonTrainer.train_global_batch).parameters
+        ):
+            raise RuntimeError("E000.9 requires the ATCG-FM final-target-weight runtime")
     ready(a.device)
     tokenizer, build, budgets = TOK, partitions, BUDGETS
     sources = ["bench.py", "tasks.py"]
@@ -216,25 +227,30 @@ def train(a):
     rows, hashes = build(a.task, b, a.length)
     t = make(a.model, scale, a.length, a.device, a.seed, tokenizer)
     ds = dataset(rows["train"], t.segment_length, a.horizon, tokenizer)
-    spec = dict(
-        version=1,
-        stage=a.stage,
-        budget=dataclasses.asdict(b),
-        model=a.model,
-        task=a.task,
-        seed=a.seed,
-        length=a.length,
-        horizon=a.horizon,
-        scale=scale,
-        hashes=hashes,
-        optimizer=dataclasses.asdict(t.config),
-        params=t.model.parameter_count(),
-        state=t.model.recurrent_state_elements(),
-        model_config=t.model.config.to_dict(),
-        torch=str(torch.__version__),
-        code=[digest(HERE / f) for f in sources],
-        atcg=revision(Path(atcg.models.__file__).parent),
-    )
+    spec = {
+        "version": 1,
+        "stage": a.stage,
+        "budget": dataclasses.asdict(b),
+        "model": a.model,
+        "task": a.task,
+        "seed": a.seed,
+        "length": a.length,
+        "horizon": a.horizon,
+        "scale": scale,
+        "hashes": hashes,
+        "optimizer": dataclasses.asdict(t.config),
+        "params": t.model.parameter_count(),
+        "state": t.model.recurrent_state_elements(),
+        "model_config": t.model.config.to_dict(),
+        "torch": str(torch.__version__),
+        "code": [digest(HERE / f) for f in sources],
+        "atcg": revision(Path(atcg.models.__file__).parent),
+    }
+    if a.answer_weight is not None:
+        spec.update(
+            answer_weight=a.answer_weight,
+            runtime=digest(Path(inspect.getfile(OrderedComparisonTrainer))),
+        )
     identity = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
     root = (
         a.root
@@ -246,9 +262,13 @@ def train(a):
         manifest = root / "run.json"
         index = root / "checkpoints.json"
         log = root / "metrics.jsonl"
-        state = dict(
-            epoch=0, global_batch_index=0, seconds=0.0, dataset_fingerprint=identity, offset=0
-        )
+        state = {
+            "epoch": 0,
+            "global_batch_index": 0,
+            "seconds": 0.0,
+            "dataset_fingerprint": identity,
+            "offset": 0,
+        }
         prev = None
         if a.action == "start":
             if any(p.name != "lock" for p in root.iterdir()):
@@ -323,13 +343,13 @@ def train(a):
                         stream_state=t.state_store.state_dict(),
                         experiment_state=state,
                     )
-                    entry = dict(
-                        file=p.name,
-                        sha256=digest(p),
-                        offset=f.tell(),
-                        step=t.state.step,
-                        epoch=state["epoch"],
-                    )
+                    entry = {
+                        "file": p.name,
+                        "sha256": digest(p),
+                        "offset": f.tell(),
+                        "step": t.state.step,
+                        "epoch": state["epoch"],
+                    }
                     atomic(index, [entry] + ([prev] if prev and prev["file"] != p.name else []))
                     prev = entry
                     for other in root.glob("step-*.pt"):
@@ -344,7 +364,7 @@ def train(a):
                             continue
                         if len(batch) != BATCH:
                             raise ValueError("unaligned budget")
-                        row = step(t, batch)
+                        row = step(t, batch, a.answer_weight)
                         state["seconds"] += row["seconds"]
                         state["global_batch_index"] = i + 1
                         emit(dict(kind="train", epoch=epoch + 1, **row))
@@ -412,9 +432,16 @@ def parse(args=None):
     p.add_argument("--horizon", type=int, choices=[1, 2], default=2)
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--pause-at", type=int)
+    p.add_argument("--answer-weight", type=int, choices=(1, 8, 32))
     p.add_argument("--root", type=Path, default=HERE.parents[1] / "runs" / "E000")
     parsed = p.parse_args(args)
-    if parsed.task == "selective" and parsed.root == p.get_default("root"):
+    if parsed.answer_weight is not None:
+        if parsed.task != "selective" or parsed.horizon != 2 or parsed.action == "probe":
+            p.error("--answer-weight requires selective training or evaluation with horizon 2")
+        if parsed.root == p.get_default("root"):
+            parsed.root = parsed.root.with_name("E0009")
+        parsed.root /= f"w{parsed.answer_weight}"
+    elif parsed.task == "selective" and parsed.root == p.get_default("root"):
         parsed.root = parsed.root.with_name("E0008")
     return parsed
 
