@@ -1,0 +1,127 @@
+import json
+
+import bench
+import pytest
+import torch
+from tasks import Budget
+
+
+def checkpoint(root):
+    folder = next(root.iterdir())
+    head = json.loads((folder / "checkpoints.json").read_text())[0]
+    return torch.load(folder / head["file"], map_location="cpu", weights_only=True)
+
+
+@pytest.mark.parametrize("name", ["mac", "short"])
+def test_restart(name, tmp_path, monkeypatch):
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 2, "nano"))
+
+    def run(key, action="start", pause=0):
+        root = tmp_path / key
+        args = bench.parse(
+            [
+                action,
+                "--model",
+                name,
+                "--root",
+                str(root),
+                "--horizon",
+                "1",
+                "--pause-at",
+                str(pause),
+            ]
+        )
+        bench.train(args)
+        return checkpoint(root)
+
+    ref = run("ref")
+    cut = run("cut", pause=1)
+    assert len(cut["stream_state"]["streams"]) == 8
+    if name == "mac":
+        block = next(iter(cut["stream_state"]["streams"].values()))["blocks"][0]
+        assert block["surprise"] and block["fast_weights"]
+    with pytest.raises(FileExistsError):
+        run("cut")
+    folder = next((tmp_path / "cut").iterdir())
+    with pytest.raises(ValueError, match="final epoch"):
+        run("cut", "test")
+    run("cut", "resume", 3)
+    head = json.loads((folder / "checkpoints.json").read_text())[0]
+    (folder / head["file"]).write_bytes(b"broken")
+    run("cut", "resume", 3)
+    end = run("cut", "resume")
+    for k in [
+        "training_state",
+        "model_state",
+        "optimizer_state",
+        "stream_state",
+        "torch_rng_state",
+    ]:
+        torch.testing.assert_close(ref[k], end[k], atol=0, rtol=0)
+
+    def metrics(key):
+        p = next((tmp_path / key).iterdir()) / "metrics.jsonl"
+        return [
+            {k: v for k, v in json.loads(l).items() if k != "seconds"}
+            for l in p.read_text().splitlines()
+        ]
+
+    assert metrics("cut") == metrics("ref")
+    assert end["training_state"] == {"step": 4, "tokens_seen": 1024}
+    run("cut", "test")
+    with pytest.raises(FileExistsError):
+        run("cut", "test")
+
+
+def test_identity_and_report(tmp_path, monkeypatch):
+    from report import report
+
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 1, "nano"))
+    args = bench.parse(["start", "--root", str(tmp_path)])
+    bench.train(args)
+    report(tmp_path)
+    assert "25.0%" in (tmp_path / "report.html").read_text()
+    folder = next(tmp_path.glob("smoke-*"))
+    manifest = folder / "run.json"
+    obj = json.loads(manifest.read_text())
+    obj["identity"] = "bad"
+    manifest.write_text(json.dumps(obj))
+    args.action = "resume"
+    with pytest.raises(ValueError, match="incompatible"):
+        bench.train(args)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS unavailable")
+def test_mps_memory_resume(tmp_path, monkeypatch):
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 1, "nano"))
+
+    def run(key, action, pause):
+        root = tmp_path / key
+        args = bench.parse(
+            [
+                action,
+                "--device",
+                "mps",
+                "--model",
+                "mac",
+                "--horizon",
+                "1",
+                "--root",
+                str(root),
+                "--pause-at",
+                str(pause),
+            ]
+        )
+        bench.train(args)
+        return checkpoint(root)
+
+    ref = run("base", "start", 0)
+    run("pause", "start", 1)
+    end = run("pause", "resume", 0)
+    max_error = max(
+        (v - end["model_state"][k]).abs().max().item() for k, v in ref["model_state"].items()
+    )
+    print("MPS maximum absolute weight difference", max_error)
+    for key in ("model_state", "optimizer_state"):
+        torch.testing.assert_close(ref[key], end[key], atol=1e-5, rtol=1e-4)
+    assert ref["training_state"] == end["training_state"]
