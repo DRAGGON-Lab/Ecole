@@ -349,3 +349,41 @@ training while keeping examples, steps, model sizes and seeds fixed. Compare
 against the current all-position loss using Both as the primary measure.
 This would test whether sparse answer supervision limits learning. This pilot
 alone cannot identify the mechanism of failure.
+
+## E000.9 · Does stronger answer supervision change the result?
+
+We repeated the nine E000.8 CPU pilots at each of three weights. Driver
+07d02cb and ATCG-FM dba4846 used the E000.8 splits and order. Every run
+completed 640 updates on 327,680 targets. All 644 metric records in each
+1× run matched E000.8 exactly after excluding elapsed time.
+
+Epoch-four validation means follow. Counts are out of 144 changed-answer
+pairs per seed, in order 17, 42 and 73. Reset reuses MAC weights.
+
+| Model | Weight | Overall | Both | Pairs by seed | Answer bits |
+|---|---:|---:|---:|---|---:|
+| Short Transformer | 1× | 52.08% | 1.85% | 8 / 0 / 0 | 1.498 |
+| Short Transformer | 8× | 74.58% | 53.94% | 78 / 79 / 76 | 0.875 |
+| Short Transformer | 32× | 85.00% | 76.62% | 110 / 110 / 111 | 0.515 |
+| Full Transformer | 1× | 43.85% | 0.00% | 0 / 0 / 0 | 1.810 |
+| Full Transformer | 8× | 81.25% | 65.28% | 71 / 67 / 144 | 0.667 |
+| Full Transformer | 32× | 100.00% | 100.00% | 144 / 144 / 144 | 0.074 |
+| MAC | 1× | 31.67% | 0.46% | 0 / 0 / 2 | 1.937 |
+| MAC | 8× | 50.10% | 0.46% | 0 / 1 / 1 | 1.675 |
+| MAC | 32× | 72.71% | 49.07% | 67 / 82 / 63 | 1.112 |
+| MAC reset | 1× | 29.58% | 0.00% | 0 / 0 / 0 | 6.661 |
+| MAC reset | 8× | 35.00% | 0.23% | 0 / 0 / 1 | 4.762 |
+| MAC reset | 32× | 27.92% | 0.69% | 1 / 0 / 2 | 4.778 |
+
+**Interpretation.** The 1× failure depended strongly on the training objective.
+At 32× full attention solved every validation pair and short attention reached
+the 85% overall ceiling. MAC benefited from 32× in every seed. Clearing its
+state disrupted performance, but the model never trained with this reset.
+The drop alone cannot distinguish stored cue information from a broader
+distribution shift. These are 40 shared validation contexts. Generalization
+to other programs, lengths and held-out examples remains unmeasured.
+
+**Exercise.** Open `runs/E0009/supervision.html`. Compare 1× and 8× MAC
+overall accuracy with Both. The model got more individual answers right
+while solving the same total number of pairs. Then inspect the 8× full
+Transformer one seed at a time before drawing conclusions from the mean.
