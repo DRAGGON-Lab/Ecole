@@ -251,7 +251,17 @@ def train(a):
             answer_weight=a.answer_weight,
             runtime=digest(Path(inspect.getfile(OrderedComparisonTrainer))),
         )
-    identity = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+    if a.exposure:
+        import exposure
+
+        parent_spec = spec
+        b = dataclasses.replace(b, epochs=16)
+        spec = {
+            **spec,
+            "budget": dataclasses.asdict(b),
+            "study": "E000.10",
+            "code": [*spec["code"], digest(HERE / "exposure.py")],
+        }
     root = (
         a.root
         / f"{a.stage}-{scale}-{a.task}-{a.model}-L{a.length}-H{a.horizon}-{a.seed}-{a.device}"
@@ -266,13 +276,22 @@ def train(a):
             "epoch": 0,
             "global_batch_index": 0,
             "seconds": 0.0,
-            "dataset_fingerprint": identity,
             "offset": 0,
         }
         prev = None
         if a.action == "start":
             if any(p.name != "lock" for p in root.iterdir()):
                 raise FileExistsError(f"{root} exists. Use resume")
+            if a.exposure:
+                spec["parent"], state = exposure.inherit(
+                    a.source / "w32" / root.name, parent_spec, t, log
+                )
+                random.setstate(state["python_rng"])
+        elif a.exposure:
+            spec["parent"] = json.loads(manifest.read_text())["parent"]
+        identity = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+        if a.action == "start":
+            state["dataset_fingerprint"] = identity
             atomic(manifest, dict(identity=identity, ecole=revision(HERE), **spec))
         else:
             recorded = json.loads(manifest.read_text())["identity"]
@@ -282,6 +301,8 @@ def train(a):
                 if not compatible(spec, recorded):
                     raise ValueError("incompatible experiment")
                 identity = recorded
+            if a.exposure:
+                exposure.verify_prefix(log, spec["parent"])
             for item in json.loads(index.read_text()):
                 path = root / item["file"]
                 if path.exists() and digest(path) == item["sha256"]:
@@ -350,7 +371,12 @@ def train(a):
                         "step": t.state.step,
                         "epoch": state["epoch"],
                     }
-                    atomic(index, [entry] + ([prev] if prev and prev["file"] != p.name else []))
+                    if a.exposure:
+                        history = json.loads(index.read_text()) if prev else []
+                        keep = exposure.retain(entry, prev, history, b.train // BATCH)
+                    else:
+                        keep = [entry] + ([prev] if prev and prev["file"] != p.name else [])
+                    atomic(index, keep)
                     prev = entry
                     for other in root.glob("step-*.pt"):
                         if other.name not in {x["file"] for x in json.loads(index.read_text())}:
@@ -425,8 +451,8 @@ def parse(args=None):
     p.add_argument("action", choices=["probe", "start", "resume", "test"])
     p.add_argument("--device", choices=["cpu", "mps"], default="cpu")
     p.add_argument("--model", choices=MODELS, default="short")
-    p.add_argument("--stage", choices=BUDGETS, default="smoke")
-    p.add_argument("--task", choices=(*TASKS, "selective"), default="recall")
+    p.add_argument("--stage", choices=BUDGETS)
+    p.add_argument("--task", choices=(*TASKS, "selective"))
     p.add_argument("--scale", choices=SIZES)
     p.add_argument("--length", type=int, choices=[64, 128, 256, 512, 1024], default=64)
     p.add_argument("--horizon", type=int, choices=[1, 2], default=2)
@@ -434,7 +460,28 @@ def parse(args=None):
     p.add_argument("--pause-at", type=int)
     p.add_argument("--answer-weight", type=int, choices=(1, 8, 32))
     p.add_argument("--root", type=Path, default=HERE.parents[1] / "runs" / "E000")
+    p.add_argument("--exposure", action="store_true", help="E000.10 continuation from E000.9")
+    p.add_argument("--source", type=Path, default=HERE.parents[1] / "runs" / "E0009")
     parsed = p.parse_args(args)
+    parsed.task = parsed.task or ("selective" if parsed.exposure else "recall")
+    parsed.stage = parsed.stage or ("pilot" if parsed.exposure else "smoke")
+    if parsed.exposure:
+        if (
+            parsed.stage != "pilot"
+            or parsed.task != "selective"
+            or parsed.model not in ("full", "mac")
+            or parsed.seed not in (17, 42, 73)
+            or parsed.device != "cpu"
+            or parsed.action not in ("start", "resume")
+            or parsed.scale not in (None, "micro")
+            or parsed.length != 64
+            or parsed.horizon != 2
+            or parsed.answer_weight not in (None, 32)
+        ):
+            p.error("E000.10 requires start/resume, full/mac, pilot CPU and seed 17, 42 or 73")
+        parsed.answer_weight = 32
+        if parsed.root == p.get_default("root"):
+            parsed.root = parsed.root.with_name("E00010")
     if parsed.answer_weight is not None:
         if parsed.task != "selective" or parsed.horizon != 2 or parsed.action == "probe":
             p.error("--answer-weight requires selective training or evaluation with horizon 2")
