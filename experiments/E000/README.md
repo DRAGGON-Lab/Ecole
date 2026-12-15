@@ -147,3 +147,58 @@ CPU tests demand exact equality after interruption and recovery. The conditional
 test compares optimizer and weight tensors at absolute tolerance 1e-5 and relative
 tolerance 1e-4, recording maximum weight error. These local checks do not establish
 cross-device determinism.
+
+## 5 · E000.6 gate interventions
+
+Use the 64-symbol pilot checkpoints. Reuse any completed matching runs and use
+resume for interrupted runs. For a clean repetition under a new root, run these
+commands from Ecole. This trains three short synthetic pilots with fixed data.
+
+```bash
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+ROOT=runs/gate-replication
+for seed in 17 42 73; do
+    "$PY" "$E/bench.py" start --stage pilot --task recall --model mac --seed "$seed" --root "$ROOT" || break
+    "$PY" "$E/gates.py" --run "$ROOT/pilot-micro-recall-mac-L64-H2-$seed-cpu" --workers 4 || break
+done
+.venv/bin/python "$E/gate_report.py" --root "$ROOT"
+```
+
+For the existing runs, use ROOT=runs/E000 and skip the training command.
+The report reads gates.json from each run and writes gates.html in the root.
+It rejects repeated seeds or mismatches in the training recipe, split hashes
+or distractor hashes. The training seed changes parameter initialization. It
+leaves the artificial examples and their order fixed.
+
+### Read the two equations before interpreting the table
+
+For a weight W and its stored update S, at each write the model computes
+
+```text
+S[t] = η[t] S[t−1] − θ[t] gradient[t]
+W[t] = (1 − α[t]) W[t−1] + S[t]
+```
+
+Each coefficient is a per-channel gate. Disable one at a time in both blocks
+only during the 32 extra distractors. Each case starts from the same first
+segment's state. Every final query runs the ordinary adaptive model.
+
+- α = 0 removes explicit decay. S still changes W.
+- η = 0 discards momentum carryover at every step. Each new gradient still acts.
+- θ = 0 removes the new gradient's contribution. S can still move W.
+- Freezing writes preserves W and S. Projection histories can still advance.
+
+**Exercise.** Set θ to zero on paper for two steps. The old momentum acts twice,
+first scaled by η₁, then by η₂η₁. Setting all gates to zero would instead clear
+S. Neither intervention is equivalent to freezing writes. Inspect the bits column
+even when accuracy is tied. The trained weights stay fixed in every evaluation.
+
+The driver also repeats the per-layer restoration checks from E000.5. It verifies
+the original 64-symbol recall against the final validation log and, when present,
+checks E000.4 and E000.5 control predictions and losses for each quartet.
+Seed-level paired gains compare the same 64 quartet scores with ordinary updates.
+The reported standard error within one seed is across distractor quartets. Across
+seeds the report uses sample SD, keeping initialization and example variability
+separate. The protocol uses validation only. The 64-symbol control has no added
+distractors and is excluded from causal comparisons between gates.

@@ -235,3 +235,42 @@ D=runs/E000/pilot-micro-recall-mac-L64-H2-17-cpu
 
 Open dynamics.html in the run directory. The JSON contains per-quartet results
 and all 33 snapshots. Only seed 17 validation was used. The test remains reserved.
+
+## E000.6 · Which updates interfere with delayed recall?
+
+Three independently initialized MAC pilots trained for four epochs on the same
+ordered synthetic examples. All scored 256/256 at length 64 and 64/256 with state
+reset. We then inserted the same 32 distractors as E000.4. Gate changes applied in
+both layers during distraction only. The final query always used adaptive memory.
+See the [equations, exercise and commands](README.md#5--e0006-gate-interventions).
+
+| Condition | Seed 17 | Seed 42 | Seed 73 | Mean accuracy | Seed SD (pp) | Gain (pp) | Mean bits |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 64-symbol control | 256 | 256 | 256 | 100% | 0 | — | 0.2272 |
+| Ordinary 96-symbol | 64 | 227 | 148 | 57.16% | 31.84 | 0 | 4.8555 |
+| No decay | 64 | 236 | 152 | 58.85% | 33.60 | 1.69 | 4.8241 |
+| No momentum carry | 256 | 255 | 256 | 99.87% | 0.23 | 42.71 | 0.2769 |
+| No new gradient contribution | 256 | 247 | 256 | 98.83% | 2.03 | 41.67 | 0.3707 |
+| Freeze writes | 256 | 256 | 256 | 100% | 0 | 42.84 | 0.2272 |
+| Restore layer 1 fast weights | 256 | 256 | 256 | 100% | 0 | 42.84 | 1.3597 |
+| Restore layer 2 fast weights | 64 | 245 | 162 | 61.33% | 35.39 | 4.17 | 3.8065 |
+
+Seed columns count correct answers out of 256. Gain is relative to ordinary updates
+on the same examples. SD is across training seeds. Loss uses the probability of the
+correct answer over the entire vocabulary. The same 64 independent distractor
+quartets were reused for each seed. These are exploratory validation measurements.
+The seed-17 observations informed this experiment. Seeds 42 and 73 are new replications.
+
+**Interpretation.** Complete collapse did not replicate across seeds. Restoring
+layer 1 recovered all winning digits in every run, though the loss remained higher
+than with frozen writes. Both suppressing momentum carry and suppressing new gradient
+contributions helped all seeds. Removing explicit decay alone helped little.
+Disabling either term also changes the magnitude and trajectory of the writes.
+This design cannot isolate an interaction or identify momentum as the sole cause.
+The experiment supplies the distraction boundaries. It does not show that the model
+can learn when to protect memory.
+
+**Exercise.** Inspect seed 42. Removing decay recovers nine answers while increasing
+loss from 1.6800 to 1.7182 bits. A correct top-ranked digit and high probability on
+the correct answer measure different things. For a follow-up, compare a matched
+write-size control before attributing the improvement to the direction of momentum.

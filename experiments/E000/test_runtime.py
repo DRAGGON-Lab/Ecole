@@ -228,3 +228,59 @@ def test_write_trace_matches_reference():
             assert all(0 <= step[k] <= 1 for k in ("alpha", "eta", "theta"))
             assert -1 <= step["cosine"] <= 1
             assert step["norm"] > 0 and step["update"] > 0
+
+
+def test_single_gate_interventions():
+    import gates
+    from retention import advance
+
+    bench.ready("cpu")
+    model = bench.make("mac", "nano", 64, "cpu", 17).model.eval()
+    tokens = torch.arange(32).remainder(4)[None, :]
+    before, _ = advance(model, tokens, None)
+    baseline, _ = advance(model, tokens, before)
+    # With theta=0 the old momentum is multiplied by the eta gates at every write.
+    layer = model.blocks[0].mac.memory
+    observed = []
+    with layer.gates.register_forward_hook(lambda m, args, out: observed.append(out)):
+        no_grad = gates.middle_state(model, tokens, before, "no_new_gradient")
+    initial = before[0].blocks[0]
+    current = no_grad[0].blocks[0]
+    assert len(observed) == 1
+    for name, start in initial.surprise.items():
+        expected = start * observed[0].eta[name].prod(0)
+        torch.testing.assert_close(expected, current.surprise[name], rtol=1e-5, atol=1e-9)
+    assert any(not torch.equal(w, current.fast_weights[k]) for k, w in initial.fast_weights.items())
+    held = gates.middle_state(model, tokens, before, "freeze")[0].blocks[0]
+    torch.testing.assert_close(initial.fast_weights, held.fast_weights, atol=0, rtol=0)
+    torch.testing.assert_close(initial.surprise, held.surprise, atol=0, rtol=0)
+    for name in ("alpha", "eta", "theta"):
+        modified = gates.disable(observed[0], name)
+        for other in ("alpha", "eta", "theta"):
+            if name == other:
+                assert all(torch.count_nonzero(v) == 0 for v in getattr(modified, other).values())
+            else:
+                assert getattr(modified, other) is getattr(observed[0], other)
+    # Hooks have been removed and did not mutate the incoming state.
+    again, _ = advance(model, tokens, before)
+    for a, b in zip(baseline[0].blocks, again[0].blocks, strict=True):
+        torch.testing.assert_close(a.state_dict(), b.state_dict(), rtol=0, atol=0)
+
+
+def test_gate_run(tmp_path, monkeypatch):
+    import gate_report
+    import gates
+
+    monkeypatch.setitem(bench.BUDGETS, "smoke", Budget(8, 8, 8, 1, "nano"))
+    bench.train(bench.parse(["start", "--model", "mac", "--root", str(tmp_path)]))
+    folder = next(tmp_path.iterdir())
+    gates.run(folder)
+    result = json.loads((folder / "gates.json").read_text())
+    assert len(result["quartets"]) == 2
+    assert len(result["summary"]) == 8
+    assert result["summary"]["adaptive"]["gain_se"] == 0
+    gate_report.report([folder], tmp_path / "gates.html")
+    assert "Seed 17" in (tmp_path / "gates.html").read_text()
+    with pytest.raises(ValueError, match="Duplicate training seed"):
+        gate_report.compare([folder, folder])
+    assert not (folder / "test.json").exists()
