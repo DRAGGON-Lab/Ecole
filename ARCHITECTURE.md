@@ -59,3 +59,10 @@ runs the experiment via its model, trainer, tokenizer, state and checkpoint APIs
 The standard-library report reads committed metrics. E000 run manifests have a
 separate identity and never enter the historical schema-2 dataset workflow.
 See the [experiment contract](experiments/E000/README.md).
+
+E000.8 adds a closed conditional-write generator in `experiments/E000/selective.py`.
+Its seven symbols, paired diagnostics and budgets apply only to `--task selective`.
+The driver includes the generator digest in these run identities. The standalone
+report reads committed validation metrics under `runs/E0008`. The compatibility
+check permits the specific previous driver digest for the three original tasks
+only when all other identity fields match. No release manifest changes.

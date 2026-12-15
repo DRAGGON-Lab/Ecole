@@ -69,3 +69,6 @@ Licensed under MIT. See [LICENSE](LICENSE).
 [Run the E000 exercises](experiments/E000/README.md) to compare segmented attention,
 full-context attention and TITANS-MAC on artificial symbols. The standalone driver uses
 the sibling ATCG-FM environment. The Ecole package and historical dataset stay unchanged.
+
+[E000.8](experiments/E000/README.md#7--e0008-selective-memory) tests whether a
+model can keep or replace a digit when only the final instruction changes.

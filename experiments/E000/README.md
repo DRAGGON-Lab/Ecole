@@ -262,3 +262,82 @@ step sizes, then at zero-carry step sizes. Check individual seeds before reading
 the mean. A changed gap indicates that the effect of carryover depends on the
 size of the weight steps. A residual difference can also reflect changes in the
 buffer, subsequent gates or retrieval.
+
+## 7 · E000.8 selective memory
+
+Can a model ignore one digit and accept the same digit when instructed to update?
+The earlier competing cue experiment had no correct update rule. Here a register
+starts at the first digit. K leaves it alone and R stores the following digit.
+The answer to the final Q is the current register. For example, starting at 2,
+the instructions R1 K3 K0 give 1. Changing just the last command to R0 gives 0.
+
+### Inspect a pair
+
+Run from Ecole's root. The first 31 symbols and a start token form segment one.
+The first cue is repeated four times, queried once, then followed by 25 random
+digits. The second segment contains three ten-symbol slots, one extra distractor
+and Q. An active slot contains a command, four copies of its candidate and five
+random digits. In single-command trials only the last slot is active. The final
+answer is a target and is never visible to the prediction.
+
+```bash
+python3 - <<'PY'
+from experiments.E000.selective import examples
+rows = examples("validation", 320)
+for row in rows[24:26]:
+    print(row[:31], row[31:41], row[41:51], row[51:61], row[61:63], "=>", row[-1])
+PY
+```
+
+**Exercise.** Find the last R before the query in each row. Which digit should
+the model predict if there is no R? Why can't a model seeing only the second
+segment solve KKK above 25%? Every suffix is shared across all four initial cues.
+
+### Reproduce the pilot
+
+Each split has its own fixed generator seed. One block has five instruction
+prefixes (empty, KK, KR, RK and RR), four starting digits and both final commands.
+Candidates within a triple are distinct. Slots cycle through all four digits
+over four blocks. Training shuffles once and repeats that order each epoch.
+Validation keeps pairs adjacent. The 1,280 training rows give 81,920 targets per
+epoch, including markers. Four passes give 327,680 targets and 640 optimizer
+steps. All positions contribute to the loss. Only one in 64 directly supervises
+the final answer. Validation has 320 rows and the reserved test split has 640.
+The 40-row smoke split is for software checks only.
+
+```bash
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+"$PY" "$E/bench.py" start --task selective --model mac --root runs/E0008-smoke --pause-at 2
+"$PY" "$E/bench.py" resume --task selective --model mac --root runs/E0008-smoke
+
+for seed in 17 42 73; do
+  for model in short full mac; do
+    "$PY" "$E/bench.py" start --task selective --stage pilot --model "$model" --seed "$seed"
+  done
+done
+python3 "$E/selective_report.py"
+open runs/E0008/selective.html
+```
+
+Use Ctrl+C once to pause and repeat the same command with `resume` in place of
+`start`. Already completed runs need only the report command. The smoke commands use a separate
+directory so the report sees only pilot runs. The report requires matching settings and a complete
+three-model set per seed. Each run's `run.json` stores the split hashes,
+ordered source digests, parameter count and recurrent state elements. In
+`metrics.jsonl`, validation modes contain `programs` for digit accuracy and
+`pairs` for counts by prefix. The MAC reset condition uses the same weights
+with state cleared before segment two.
+
+### Read the result
+
+Use epoch four as the pilot endpoint. Of 160 validation pairs, 16 leave the
+answer unchanged and are excluded from **Both**. The 144 remaining pairs
+include 24 single-command pairs, 24 after KK and 32 each after KR, RK and RR.
+A predictor indifferent to the final instruction cannot get both members
+right on those trials. A uniformly random independent guess
+on each member would average 6.25% on Both. A high Both score could still come
+from learning the last command alone. Inspect RKK, KRK and RRK for retention
+of a previous write, and compare K and KKK with reset for cross-segment recall.
+The 40 validation contexts share candidates and noise within groups of eight.
+Treat seed variation as training variability on the same examples.

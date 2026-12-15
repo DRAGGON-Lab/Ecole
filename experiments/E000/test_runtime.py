@@ -319,3 +319,46 @@ def test_competing_cues():
         assert new.ne(torch.arange(4)).all()
         for row, digit in zip(competing, new.tolist(), strict=True):
             assert row[:6].tolist() == bench.TOK.encode(str(digit) * 4 + "Q" + str(digit))
+
+
+def test_selective_resume(tmp_path):
+    def run(root, action, pause=0):
+        bench.train(
+            bench.parse(
+                [
+                    action,
+                    "--task",
+                    "selective",
+                    "--root",
+                    str(tmp_path / root),
+                    "--pause-at",
+                    str(pause),
+                ]
+            )
+        )
+        return next((tmp_path / root).iterdir())
+
+    direct = run("direct", "start")
+    run("cut", "start", 2)
+    resumed = run("cut", "resume")
+
+    def scores(folder):
+        events = (json.loads(line) for line in (folder / "metrics.jsonl").read_text().splitlines())
+        return [e["normal"] for e in events if e["kind"] == "validation"]
+
+    assert scores(direct) == scores(resumed)
+    assert scores(direct)[-1]["programs"]["KKK"] == 0.25
+    assert not (resumed / "test.json").exists()
+
+
+def test_legacy_driver():
+    import hashlib
+
+    import compatibility
+
+    spec = {"task": "recall", "code": [compatibility.BEFORE, "tasks"], "seed": 17}
+    recorded = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+    spec["code"][0] = bench.digest(bench.HERE / "bench.py")
+    assert compatibility.compatible(spec, recorded)
+    assert not compatibility.compatible({**spec, "seed": 42}, recorded)
+    assert not compatibility.compatible({**spec, "code": ["unknown", "tasks"]}, recorded)

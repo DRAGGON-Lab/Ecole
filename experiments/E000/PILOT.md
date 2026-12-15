@@ -315,3 +315,37 @@ would explicitly distinguish keep and replace trials and balance the two objecti
 step sizes. Then compare half and zero carry on noise. Half carry wins by a single
 answer but has higher mean loss. This pilot provides no basis to select a universally
 optimal gate value. The test partition remains reserved.
+
+## E000.8 · Can the model follow a conditional write?
+
+Nine CPU runs at revision a159110 used the same 327,680 targets each.
+The Transformers had 251,904 trainable parameters and MAC had 251,392 plus
+67,968 recurrent state elements per stream. All reached step 640. These are
+epoch-four validation means over seeds 17, 42 and 73. Each seed saw the same
+320 validation prompts. Pair counts give the number solved out of 144 per seed.
+
+| Mode | Overall | K | R | KKK | RRR | Pairs by seed | Answer bits |
+|---|---:|---:|---:|---:|---:|---|---:|
+| Short Transformer | 52.08% | 25% | 95.83% | 25% | 91.67% | 8 / 0 / 0 | 1.4979 |
+| Full Transformer | 43.85% | 48.96% | 60.42% | 45.83% | 58.33% | 0 / 0 / 0 | 1.8097 |
+| MAC | 31.67% | 29.17% | 41.67% | 28.12% | 51.04% | 0 / 0 / 2 | 1.9365 |
+| MAC reset | 29.58% | 25% | 29.17% | 25% | 25% | 0 / 0 / 0 | 6.6607 |
+
+Every trained model solved the early local query perfectly. Copying the final
+candidate mechanically gives 55% overall and zero pairs. The short model's
+performance resembles this shortcut. It scored 95.83% on R but 0% on KRK,
+where the middle candidate must win. The full Transformer recovered some
+original cues yet solved no changed-answer pairs. None demonstrated reliable
+conditional updating. Reset's high loss measures probability across the entire
+vocabulary even when the top digit is correct.
+
+**Exercise.** Open `runs/E0008/selective.html` and compare seed 73 with seed 17
+at epoch four. Does clearing memory always move MAC accuracy in the same
+direction? The same prompts are reused, so three runs do not triple the number
+of independent examples. Test data remains reserved.
+
+**Next controlled comparison.** Give the final answer more weight during
+training while keeping examples, steps, model sizes and seeds fixed. Compare
+against the current all-position loss using Both as the primary measure.
+This would test whether sparse answer supervision limits learning. This pilot
+alone cannot identify the mechanism of failure.
