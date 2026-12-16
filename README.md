@@ -87,3 +87,6 @@ test retrieval through 4,096 inputs and generation of synthetic digit programs.
 
 [E000.14](experiments/E000/README.md#13--e00014-long-context-conditional-generation)
 tests whether a distant register write guides 8–32 generated symbols.
+
+The [E000 architecture audit](experiments/E000/FIDELITY.md) compares the
+saved gated MAC models with the NeurIPS 2025 paper and includes CPU probes.

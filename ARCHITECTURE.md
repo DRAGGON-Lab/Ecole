@@ -96,3 +96,9 @@ E000.14 branches generation from the E000.12 write streams. It uses the
 existing ATCG-FM segment interface and the epoch-16 checkpoints without
 training. A standalone report verifies the original digit predictions,
 scores free-running continuations and checks hidden-instruction symmetry.
+
+The [E000 fidelity audit](experiments/E000/FIDELITY.md) lives outside the
+installed package. It checks archived models through the existing loader and
+uses ATCG-FM constructors for parameter counts. The historical MAC preset
+uses 2× neural memory expansion and learned segment positions. The audit
+keeps the original experiment drivers and checkpoint identities unchanged.

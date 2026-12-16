@@ -797,3 +797,9 @@ The dashboard's **2+** column is an exploratory diagnostic. It counts the
 fraction of matched quartets with at least two complete continuations for
 different targets. No constant output can achieve this. Each CSV row in a
 quartet repeats its shared 2+ indicator.
+
+## Architectural fidelity
+
+Read the [NeurIPS 2025 comparison and CPU exercise](FIDELITY.md) before
+interpreting E000.10–14. The archived MAC uses 2× expansion and local learned
+positions. The audit measures the size of a 4× variant without training it.
