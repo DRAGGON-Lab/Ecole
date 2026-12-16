@@ -111,3 +111,10 @@ hashes for historical studies only. The standalone `width.py` loads final
 archives, rechecks the training protocol and runs optional frozen probes.
 `width_report.py` computes paired contrasts using only the standard library.
 These scripts leave the installed package and dataset release schema unchanged.
+
+The E000.15 shell launcher pins the external environment. Its Python driver
+locks the matrix, delegates each training run to the existing benchmark and
+checks final checkpoints before evaluation. It reuses verified historical
+E000.12 and E000.14 outputs when present. The analysis ZIP is an export of
+measurements and provenance. Recovery uses the local indexed checkpoints.
+All launcher artifacts stay under ignored `runs/`.

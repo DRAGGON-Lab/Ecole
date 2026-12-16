@@ -93,3 +93,7 @@ saved gated MAC models with the NeurIPS 2025 paper and includes CPU probes.
 
 [E000.15](experiments/E000/README.md#14--e00015-memory-width) compares a
 4× memory MLP with a parameter-matched Transformer on synthetic digit programs.
+
+Run the [E000.15 launcher](experiments/E000/README.md#one-command-launcher)
+with `./experiments/E000/run_width.sh full` from this directory. It resumes
+the CPU matrix and writes the measurement bundle to `runs/E00015/analysis.zip`.

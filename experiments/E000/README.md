@@ -922,3 +922,84 @@ Both-correct accuracy on command pairs with different answers, retrieval by
 delay and exact generation are secondary. A hidden cue gives the 64-token
 control no direct access to that information. Interpret these results
 separately from cases where both models can see the cue.
+
+### One-command launcher
+
+Run from the Ecole root after the section 8 worktree setup. This checkout
+uses the sibling ATCG-FM environment, a clean pinned ATCG-FM worktree and
+the six E000.10 CPU archives. The script sets the import paths itself.
+Keep the Mac plugged in with the lid open. On macOS the full launcher asks
+`caffeinate` to prevent idle system sleep for its lifetime.
+
+```bash
+./experiments/E000/run_width.sh full
+```
+
+The full command verifies historical archives first, then trains full and
+MAC at seeds 17, 42 and 73. It verifies each final model, evaluates retrieval
+and conditional generation through 4,096 inputs and creates the paired
+report. The held-out test partition remains sealed. No files are uploaded.
+
+- Press Ctrl+C once while training. Allow the current step or validation to
+  finish and the checkpoint to commit. Run `full` again to continue. After
+  abrupt termination only committed work is recoverable.
+- During frozen evaluation the unit of recovery is a completed background
+  group. Rerunning `full` rechecks completed models and group caches.
+  When E000.12 and E000.14 archives both exist their verified measurements
+  supply the historical comparison. Missing archive directories trigger
+  recomputation. Inconsistent archives stop the command.
+- Run `./experiments/E000/run_width.sh status` in a second terminal to see
+  committed steps and saved probe file counts. Counts can lag active work.
+- Run `./experiments/E000/run_width.sh smoke` for a separate 10-step check
+  per model under `runs/E00015-smoke/`. To practice stopping on a fresh smoke
+  directory, add `--pause-at 2` once, then rerun without that option.
+  A completed smoke directory is verified and reused.
+- Run `./experiments/E000/run_width.sh benchmark` to refresh the optional
+  local `runs/E00015-device.json` timing file. This creates temporary model
+  instances and never updates an experiment checkpoint. It does not change
+  the CPU protocol.
+
+#### Device measurement
+
+On this M5 Max with 40 GPU cores, Metal 4, arm64 PyTorch 2.13.0 and macOS
+27.2.1 the restricted session reported MPS built but unavailable. The same
+interpreter outside the sandbox allocated a native MPS tensor and passed
+the MPS resume test. The benchmark disabled CPU fallback, synchronized MPS
+at timing boundaries, and used identical seed-17 pilot batches, FP32 and
+512 targets per optimizer step. Median timings exclude one warm-up step.
+
+| Model | Measured steps per device | CPU ms/step | MPS ms/step | CPU targets/s | MPS targets/s |
+|---|---:|---:|---:|---:|---:|
+| Transformer | 20 | 5.20 | 5.46 | 98,492 | 93,737 |
+| MAC 4× | 3 | 591.25 | 2,515.89 | 866 | 204 |
+
+The CPU uses one PyTorch intra-op thread to match the historical runs.
+The Transformer timings are close. MAC dominates the runtime and was 4.26×
+faster on CPU here. This is specific to these small networks and sequential
+updates. The six training runs project to 76 minutes on CPU or 323 minutes
+on MPS for optimizer steps alone. A CPU check of 40 validation examples
+took 5.66 seconds for MAC including reset and 0.010 seconds for full.
+One complete probe group on the smoke models took 124.7 and 0.70 seconds,
+respectively. Linear extrapolation adds about 36 minutes of validation and
+50 minutes of probes with historical reuse. Allow roughly three hours.
+These short samples cannot predict sustained thermals or competing workloads.
+
+#### Analysis handoff
+
+Keep the run directories locally for recovery. Share only
+`runs/E00015/analysis.zip` for review. The launcher atomically replaces
+the ZIP after verification. It includes the following files.
+
+| File | Contents |
+|---|---|
+| `epochs.csv` | Per-epoch weighted training bits, validation and final-answer bits, accuracy, reset accuracy, cumulative targets, active seconds, cumulative throughput, model size and final checkpoint digest |
+| `results.json` | Per-seed validation, paired answer accuracy, reset and probe scores for all four arms |
+| `comparison.json` | Per-seed gaps and mean changes, or a smoke-only flag |
+| `sessions.jsonl`, `environment.json` | UTC events, device, versions, revision, wall times and process high-water RSS at training returns. RSS covers the entire process and is cumulative across models. |
+| `device_benchmark.json` | Optional most recent local device measurements including individual timings and MPS allocation samples |
+| Study directories | Run manifests, checkpoint indexes and metrics including learning rate, gradient norm, step loss and validation breakdowns |
+| `probes/` | Synthetic retrieval predictions, bits, generated strings, timings and provenance |
+
+Weights and optimizer tensors stay outside the bundle. Epoch training bits
+reflect 32× answer weighting. Validation bits use the ordinary target mean.
+Session wall times include overhead, while active time covers optimizer steps.
