@@ -81,3 +81,6 @@ the 32× synthetic pilots and compares memory at epochs 4, 8 and 16.
 
 [E000.11](experiments/E000/README.md#10--e00011-frozen-transfer) evaluates
 frozen checkpoints on fresh digit programs with altered layouts and delays.
+
+[E000.12 and E000.13](experiments/E000/README.md#11--e00012-long-context-retrieval)
+test retrieval through 4,096 inputs and generation of synthetic digit programs.

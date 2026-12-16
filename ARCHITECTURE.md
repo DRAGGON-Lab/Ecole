@@ -84,3 +84,10 @@ E000.11 reads the six E000.10 archives without modifying them. The closed
 probe generator and report use the standard library. Only the standalone
 evaluator imports the optional ATCG-FM runtime. It verifies checkpoint and
 model integrity and writes per-checkpoint predictions to a separate directory.
+
+E000.12 and E000.13 evaluate frozen E000.10 models through ATCG-FM's
+segment and inference interfaces. Retrieval branches queries from a
+distractor stream. Generation uses the reference decoder and grades
+its outputs with a closed digit grammar. The standard-library report
+checks source identities and predictions. Both studies keep their
+results separate from training archives.

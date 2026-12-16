@@ -465,3 +465,58 @@ spacing. These small, correlated groups support exploratory conclusions only.
 and program RKK. Compare control against delay, then repeat for KKK.
 These programs both end in two keep instructions. What changes is the source
 of the digit that must survive.
+
+## E000.12 · How far can a cue or replacement travel?
+
+The epoch-16 checkpoints trained with 64 inputs. This CPU probe tests
+inference at up to 64 times that length. Each cell counts correct answers
+out of 96 presentations, comprising eight backgrounds × four targets × three
+training seeds. A constant guess within every quartet scores 24.
+
+| Inputs | Window cue | MAC cue | Window replacement | MAC replacement | Reset replacement |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 94 | 90 | 96 | 93 | 27 |
+| 96 | 24 | 53 | 31 | 85 | 24 |
+| 128 | 24 | 36 | 24 | 78 | 24 |
+| 256 | 24 | 25 | 24 | 69 | 24 |
+| 512 | 24 | 23 | 24 | 53 | 24 |
+| 1,024 | 24 | 22 | 24 | 51 | 24 |
+| 2,048 | 24 | 24 | 24 | 42 | 24 |
+| 4,096 | 24 | 27 | 24 | 16 | 24 |
+
+Reset cue scores were 24 throughout. At 1,024 inputs, MAC retrieved the
+replacement on 20, 8 and 23 of 32 trials for seeds 17, 42 and 73. At 2,048
+the counts were 19, 9 and 14. The advantage varied by seed and disappeared
+by 4,096. The original cue was already near chance at 256. At 1,024 the
+replacement answer loss was 3.62 bits despite 53.13% digit accuracy. The
+model can still assign very low probabilities to correct answers on misses.
+
+These results show some long-range transfer for a replacement written at
+a familiar position. The window sees no target information from 128 onward.
+Native long attention and length-matched training remain untested. The
+replacement is 30 tokens more recent than the initial cue, is explicitly
+marked and appears in a different segment. E000.11 placed earlier writes
+in unfamiliar positions. The two probes address different layouts.
+
+## E000.13 · Can a checkpoint generate and execute a continuation?
+
+Valid outputs across seeds 17, 42 and 73 follow. The same small prompt sets
+were reused across checkpoints. The prompts contain only artificial symbols.
+There are 336 continuations overall. The last answer in Finish and Program
+is greedy even when the preceding continuation is sampled.
+
+| Task | Transformer greedy | MAC greedy | Transformer sampled | MAC sampled |
+|---|---:|---:|---:|---:|
+| Cue | 12/12 | 12/12 | 12/12 | 12/12 |
+| Finish | 48/48 | 44/48 | 47/48 | 44/48 |
+| Program | 23/24 | 20/24 | 18/24 | 18/24 |
+
+Both models produced 18 well-formed sampled programs and answered all
+18 correctly. Of those, 17 Transformer and 15 MAC programs also had distinct
+candidates. The greedy MAC program counts were 8, 4 and 8 of eight.
+The small number of prompts and draws limits comparisons of decoder quality.
+
+**Exercise.** Open `runs/E00013/comparison.html`. For seed 42 inspect how
+a generated run of repeated digits can disrupt a command slot. Then select
+all seeds and compare sampled programs. Grammar and register correctness
+measure only two aspects of generative performance.

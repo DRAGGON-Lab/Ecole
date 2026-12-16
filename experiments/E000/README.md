@@ -599,3 +599,106 @@ on pairs with different correct answers. Both requires the two predictions
 to be correct. Their gap measures changes that fail to solve the pair.
 Keep and Replace include all examples ending with each command. Bits uses
 the entire vocabulary while digit accuracy ranks the four digits only.
+
+## 11 · E000.12 long-context retrieval
+
+How far can a model trained on 64 input tokens carry a digit at inference?
+Use the six epoch-16 E000.10 CPU checkpoints with 32× answer supervision.
+Each trial starts a fresh stream. Query at 64, 96, 128, 256, 512, 1,024,
+2,048 and 4,096 inputs including BOS and the final Q. A query uses a branch
+of the stream. The next probe receives ordinary distractors in place of
+that Q, and no answer tokens. The early cue still has its familiar local
+query and answer as in training.
+
+* **Cue** varies the starting digit and holds all three K commands fixed.
+* **Write** holds the starting digit fixed and varies the candidate of R
+  at offset 31, followed by two Ks. The four candidates include a no-op
+  replacement and can coincide with ignored candidates. This keeps the
+  rest of the prompt identical within a quartet.
+
+Both conditions share eight backgrounds. Each background has all four
+correct answers. The final Q moves later as random digits accumulate after
+the commands. The input count is distinct from the retention distance.
+The last explicit cue copy is at input index 6 and the last copy of the
+replacement is at 36, counting BOS at zero. At length L the respective
+numbers of intervening tokens before Q are L − 8 and L − 38. The original
+cue and replacement also appear in different positions and formats.
+Avoid attributing their difference solely to memory decay.
+
+| Mode | Input available to the final prediction |
+|---|---|
+| Window | The full Transformer checkpoint receives the last 64 tokens, with positions restarted. No new BOS is inserted. |
+| MAC | Consecutive 32-token segments with detached adaptive state carried forward. |
+| Reset | Same MAC weights with empty state at the final segment. |
+
+At 96 inputs the Transformer window can still see the replacement, but
+the original cue is already gone. At 128 and beyond it sees identical
+inputs for the four answers in either condition. Reset loses both at 96.
+Identical inputs force exactly one correct answer per quartet. The report
+checks this symmetry. A 25% window score in that regime follows directly
+from truncation. This design does not compare MAC with native long attention.
+
+Answer accuracy ranks digits 0–3. Answer bits use the full vocabulary.
+Distinct predictions counts how many guesses a model makes across each
+quartet. A value of one means the winning prediction never changed, even
+if probabilities did. Training seeds share all backgrounds and probes.
+The eight backgrounds are an exploratory sample.
+
+## 12 · E000.13 autoregressive generation
+
+Can the same checkpoints produce valid multi-token continuations on their
+own? All tasks use ATCG-FM reference generation with fresh state, adaptive
+MAC memory and only the seven task symbols allowed. The decoder receives
+its own output at every step. No command, answer or grammar is forced.
+Generation length is fixed per task.
+
+| Task | Prompt | Generated | Success criterion |
+|---|---|---|---|
+| Cue | One digit | 5 symbols | Three more copies, Q and the original digit |
+| Finish | 53 symbols through the final K or R and first candidate digit | 11 symbols | Three copies of that digit, six arbitrary digits, Q and the correct register answer |
+| Program | 31 symbols through the initial cue and noise | 33 symbols | A valid one- or three-command layout, Q and the answer implied by the generated commands |
+
+For a program, each active slot has K or R and four identical digits.
+Only the final slot may be active alone. Positions outside the commands
+and Q must contain digits. Repeated candidates are legal in this grammar.
+The separate distinct flag checks the stricter candidate pattern from
+training. A legal continuation can still be repetitive and uninteresting.
+
+Use greedy decoding or temperature 1 sampling. For the longer two tasks
+ATCG-FM generates through the Q position. The evaluator calls its independent
+sequence API on the resulting 64 inputs including BOS, then greedily chooses
+the final symbol from the same seven-symbol alphabet. A missing Q remains
+an error. Cue sampling includes all five generated symbols. Sampling draws
+start at 13000 and are shared across models and matched K/R prompts. There
+is one draw per prompt per sampled checkpoint. These small tests assess
+structure and consistency in an artificial language.
+
+### Run both experiments
+
+Use the pinned worktree from section 8 and the completed E000.10 archives.
+No additional training is needed. From the Ecole root run
+
+```bash
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src"
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+"$PY" "$E/long_context.py"
+"$PY" "$E/generate_digits.py"
+python3 "$E/context_report.py"
+open runs/E00013/comparison.html
+```
+
+Use `--seed 17` on either evaluator for a single seed. Both skip previously
+committed groups with matching metadata. The report requires all three
+seeds. Each result JSON links the checkpoint, run identity and code digests.
+Retrieval also records the input hash, digit predictions and full-vocabulary
+answer loss. Generation records the prompt, output, draw and grading fields.
+The report checks all source archives, recomputes accuracy and validity, and
+writes `runs/E00012/{quartets,retrieval}.csv` and `runs/E00013/samples.csv`.
+The dashboard is self-contained. No test partition is used.
+
+**Exercise.** Inspect the 96-token column for the window. Explain why a
+replacement can still be visible after the initial cue disappears. Then set
+the seed to 42 and choose greedy program generation. Read a failed example.
+Does it violate the command layout, return the wrong digit, or both?
