@@ -78,3 +78,6 @@ compares 1×, 8× and 32× training weights on the same final-answer task.
 
 [E000.10](experiments/E000/README.md#9--e00010-training-exposure) continues
 the 32× synthetic pilots and compares memory at epochs 4, 8 and 16.
+
+[E000.11](experiments/E000/README.md#10--e00011-frozen-transfer) evaluates
+frozen checkpoints on fresh digit programs with altered layouts and delays.

@@ -494,3 +494,24 @@ def test_exposure_fork(tmp_path, monkeypatch, model):
 def test_exposure_protocol(flag, value):
     with pytest.raises(SystemExit):
         bench.parse(["start", "--exposure", "--model", "mac", flag, value])
+
+
+@pytest.mark.parametrize("name", ["full", "mac"])
+def test_frozen_transfer(name):
+    import transfer
+    import transfer_tasks
+
+    bench.ready("cpu")
+    model = bench.make(name, "nano", 64, "cpu", 17, transfer.TOKENIZER).model.eval()
+    before = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    rows = transfer_tasks.examples("control")[:8]
+    scores = transfer.evaluate(model, rows)
+    assert scores == transfer.evaluate(model, rows)
+    assert all(p.grad is None for p in model.parameters())
+    torch.testing.assert_close(before, model.state_dict(), rtol=0, atol=0)
+    if name == "mac":
+        assert scores["reset"]["keep"] == 0.25
+    else:
+        ids = torch.tensor([transfer.TOKENIZER.encode(r[:-1], add_bos=True) for r in rows])
+        logits = model.forward_segment(ids, None).logits[:, -1]
+        assert scores["full"]["predictions"] == logits[:, :4].argmax(-1).tolist()

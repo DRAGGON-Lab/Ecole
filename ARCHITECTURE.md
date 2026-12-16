@@ -79,3 +79,8 @@ prefix. After initialization, restoration needs only the child archive and the
 matching code environment. The experiment uses the existing ordered trainer
 and checkpoint schema. The exposure report audits all six histories and
 milestone digests before comparing validation results.
+
+E000.11 reads the six E000.10 archives without modifying them. The closed
+probe generator and report use the standard library. Only the standalone
+evaluator imports the optional ATCG-FM runtime. It verifies checkpoint and
+model integrity and writes per-checkpoint predictions to a separate directory.

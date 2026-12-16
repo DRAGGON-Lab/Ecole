@@ -512,3 +512,90 @@ to audit a standalone archive without checking against the original parents.
 the initial digit from segment one. RKK needs the first write in segment two.
 Compare the MAC trajectory with reset on each. Reset can change the distribution
 of internal states, so a reset penalty alone does not reveal what the model stored.
+
+## 10 · E000.11 frozen transfer
+
+Can models apply the keep/replace rule when the sequence layout changes?
+The primary comparison uses the final epoch-16 checkpoints. Epochs four and
+eight show how transfer developed. No training or checkpoint selection occurs.
+The reserved test set stays outside these exploratory probes.
+
+### Read the design
+
+All inputs have 64 tokens including BOS. Each command consists of K or R
+followed by four copies of a digit. The numbers below are zero-based offsets
+in the string before adding BOS. MAC's second segment starts at offset 31.
+The answer follows Q and is excluded from the input.
+
+| Probe | Command offsets | Prompts | Changed-answer pairs |
+|---|---|---:|---:|
+| Fresh control | 31, 41, 51 | 128 | 60 |
+| Shifted positions | Add 1–5 independently to each control position | 128 | 60 |
+| Longer delay | 11, 21, 31 | 128 | 60 |
+| Repeated candidates | 31, 41, 51 with the first two candidates equal | 128 | 60 |
+| Two commands | 41, 51 | 64 | 28 |
+| Four commands | 31, 38, 45, 52 | 256 | 124 |
+
+The three-command probes reuse starting cues, background noise and instruction
+strings. Shift and delay also preserve all candidate digits. Delay increases
+the gap between the last candidate and Q from six to 26 distractors. It also
+moves the first two commands into segment one. The control matches the
+three-command subset of training. It excludes single-command trials.
+
+Training covered every one- and three-command string. Two commands introduce
+all four unseen pairs of operations. Four commands introduce all 16 longer
+programs, with tighter spacing to fit segment two. Each program uses four
+digit rotations and all four initial cues. Four distinct candidates necessarily
+cover every digit. Candidate order, spacing and length may all affect results.
+The repeat condition keeps the last candidate distinct so a final write can
+still change the answer.
+
+The generator uses independent E000.11 seeds. Each evaluation checks prompt
+uniqueness and excludes exact matches with training and validation. It uses
+the same 832 prompts across models, seeds and epochs. The 16 contexts in each
+three-command condition each generate eight related prompts. Avoid treating
+these or repeated model evaluations as independent samples.
+
+### Run and verify
+
+Start from the completed E000.10 runs and the pinned ATCG-FM worktree in
+section 8. The runtime uses CPU. No optimizer is constructed. MAC can update
+its temporary state during each prompt. The reset condition clears that state
+before segment two. Model tensors and checkpoint hashes are checked before
+and after evaluation.
+
+```bash
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src"
+../ATCG-FM/.venv/bin/python experiments/E000/transfer.py
+python3 experiments/E000/transfer_report.py
+open runs/E00011/transfer.html
+```
+
+Use `--seed 17` for a single training seed. Rerunning skips completed
+checkpoints with matching metadata. Each JSON under `runs/E00011` stores the
+source run identity, checkpoint digest, evaluation and generator digests,
+probe hashes, predictions and scores. The report checks all 18 files against
+their sources and recomputes digit metrics from the predictions. It exports
+`transfer.csv` and `transfer.html`. Both commands accept `--root` for the
+E000.10 directory and `--out` for E000.11 results.
+
+### Exercise
+
+Print a matched pair with the correct answers separated from the inputs.
+
+```bash
+python3 - <<'PY'
+from experiments.E000.transfer_tasks import examples
+for case in ("control", "jitter", "delay", "repeat"):
+    for row in examples(case)[16:18]:
+        print(case, row[:31], "|", row[31:-1], "=>", row[-1])
+PY
+```
+
+Read the commands left to right. Which digit should survive the last K?
+In the dashboard, compare Switch with Both. Switch counts changed predictions
+on pairs with different correct answers. Both requires the two predictions
+to be correct. Their gap measures changes that fail to solve the pair.
+Keep and Replace include all examples ending with each command. Bits uses
+the entire vocabulary while digit accuracy ranks the four digits only.
