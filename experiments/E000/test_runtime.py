@@ -515,3 +515,41 @@ def test_frozen_transfer(name):
         ids = torch.tensor([transfer.TOKENIZER.encode(r[:-1], add_bos=True) for r in rows])
         logits = model.forward_segment(ids, None).logits[:, -1]
         assert scores["full"]["predictions"] == logits[:, :4].argmax(-1).tolist()
+
+
+@pytest.mark.parametrize("name", ["full", "mac"])
+def test_context_branches_and_generation(name):
+    import math
+
+    from context_tasks import stream
+    from generate_digits import complete
+    from long_context import TOKENIZER, probe
+
+    bench.ready("cpu")
+    model = bench.make(name, "nano", 64, "cpu", 17, TOKENIZER).model.eval()
+    initial = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    rows = stream("write", 0)
+    results = probe(model, rows, (64, 96, 128))
+    last = probe(model, rows, (128,))
+    for key, val in last.items():
+        assert results[key] == val
+    mode = "mac" if name == "mac" else "window"
+    from atcg.runtime import StatefulInferencePolicy, forward_independent_sequences
+
+    for length in (64, 128):
+        inputs = torch.tensor(
+            [TOKENIZER.encode(row[: length - 2] + "Q", add_bos=True) for row in rows]
+        )
+        direct = forward_independent_sequences(
+            model,
+            inputs if name == "mac" else inputs[:, -64:],
+            pad_id=TOKENIZER.pad_id,
+            stateful_policy=StatefulInferencePolicy(memory_mode="adaptive"),
+        )
+        logits = direct.logits[:, -1]
+        assert results[mode, length]["predictions"] == logits[:, :4].argmax(-1).tolist()
+        bits = -logits.log_softmax(-1).diagonal().double().mean().item() / math.log(2)
+        assert results[mode, length]["bits"] == pytest.approx(bits)
+    sample = complete(model, "2", 1.0, 13001)
+    assert len(sample) == 5 and sample == complete(model, "2", 1.0, 13001)
+    torch.testing.assert_close(initial, model.state_dict(), rtol=0, atol=0)
