@@ -125,3 +125,14 @@ symbolic processes. A separate corpus module creates, fingerprints and
 replays releases under `runs/4SAIL/v1`. Document identity is independent of
 corpus scale. The installed Ecole CLI, historical datasets and release
 contracts remain unchanged. See the [4SAIL manifest contract](experiments/E000/sail4/README.md#files-and-integrity).
+
+### Parameter-matched controls
+
+For future E000 architecture comparisons, every TITANS configuration must
+include a causal Transformer control at a similar trainable parameter count.
+Instantiate both models, report actual counts, exclude per-stream state and
+keep exposure, objective, document order and evaluation splits matched.
+E000.16d enforces a 5% maximum difference relative to MAC before training.
+Its 64- and 256-symbol controls share their parameter budget. The driver
+uses the pinned ATCG-FM ordered trainer, validation and checkpoint APIs.
+No training dependencies enter the installed Ecole package.

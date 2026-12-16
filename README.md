@@ -101,3 +101,8 @@ the CPU matrix and writes the measurement bundle to `runs/E00015/analysis.zip`.
 [4SAIL v1](experiments/E000/sail4/README.md) defines four artificial
 languages on ABCD for E000.16. It includes variable-length linear and
 circular documents, replayable releases and probability-based checks.
+
+[E000.16d](experiments/E000/README.md#16--e00016d-matched-language-models)
+compares each TITANS memory width with parameter-matched Transformers at
+two attention lengths. Run `./experiments/E000/run_sail.sh smoke` after
+building the small linear 4SAIL release.

@@ -1010,3 +1010,127 @@ The [4-letter Synthetic Artificial Intelligence Languages](sail4/README.md)
 benchmark defines four symbolic processes, reproducible linear and circular
 corpora, and an exercise comparing local and delayed predictability.
 All four small and medium releases can be rebuilt from the v1 specification.
+
+## 16 · E000.16d matched language models
+
+Can MAC use the lag-128 rule of S03 after learning the local S02 rule in
+a separate run? S01 provides a uniform baseline. Each language is trained
+independently. Only the verified [4SAIL v1 small linear](sail4/README.md)
+release is accepted. S04, circles and the test partition stay outside this
+comparison. Verification checks all files, including the test file. Only
+training and validation examples enter the runtime.
+
+Each group requires a MAC and two parameter-matched causal Transformers.
+The driver instantiates all three, rejects differences over 5% relative to
+MAC, and checks the exact order of document IDs, offsets and target IDs
+within optimizer batches. The two controls have identical initial weights
+within a group and use different non-overlapping attention blocks.
+
+| Memory expansion | MAC trainable | Each Transformer | Difference | MAC state per stream |
+|---|---:|---:|---:|---:|
+| 2× | 251,200 | 251,712 | 0.204% | 67,968 scalars |
+| 4× | 334,144 | 334,656 | 0.153% | 134,016 scalars |
+
+Compared with E000.15 the tied embedding now has three fewer rows. The
+alphabet is ABCD plus the four reserved tokenizer IDs. BOS supplies the
+first input. Each real symbol contributes one equally weighted target.
+Padding and line breaks are excluded and there is no EOS. The output
+distribution includes reserved IDs, so a poorly calibrated model can
+score worse than the uniform four-letter baseline of 2 bits per symbol.
+
+### Context and interpretation
+
+| Model | Block size | Blocks per gradient horizon | Information carried between blocks |
+|---|---:|---:|---|
+| Transformer 64 | 64 | 4 | None |
+| Transformer 256 | 256 | 1 | None |
+| TITANS-MAC | 32 | 8 | Adaptive state until the document ends |
+
+Each horizon spans up to 256 targets per active document. This lets some
+S03 losses propagate through the relevant memory write. State is detached
+at horizon boundaries and cleared at document boundaries. The 64-symbol
+control cannot see the lag-128 source. The 256-symbol control can see it
+for targets whose source is in the same block. For the first 128 symbols
+of each document there is no delayed parent. Even later, the longer
+Transformer loses access across its block boundaries. These are bounded
+attention controls. The final reset ablation clears all MAC state every
+32 symbols, including convolution histories.
+
+Use the final mean validation negative log likelihood in bits per symbol
+as the primary outcome, with lower scores preferred. Positive MAC gains
+mean the control consumed more bits. Compare all three seeds separately
+and inspect the full epoch trajectory. The oracle is the empirical
+surprisal of the actual validation documents under the generating law.
+The resulting excess score can fluctuate on finite samples. The final
+report includes reset, token accuracy, perplexity and validation bins for
+positions 1–128 and 129 onward. These are prediction measurements. They
+do not establish free-running generation quality.
+
+### Run from the Ecole root
+
+Use the pinned sibling environment and worktree from section 8. If the
+release is missing, run the [small linear build](sail4/README.md#releases-and-reproducibility).
+The launcher checks the worktree and dependency hashes and replays the
+release. On macOS it uses caffeinate during full runs. Keep the lid open.
+
+```bash
+./experiments/E000/run_sail.sh smoke
+./experiments/E000/run_sail.sh status
+```
+
+Smoke uses seed 17, the first 391 and 417 symbols from two training
+documents and 273 symbols from the first validation document. Each of 18
+models receives two updates, with 512 and 296 targets. These short runs
+check mechanics and metrics. Their scores cannot rank the architectures.
+
+To start with just one matched group, use the following command.
+
+```bash
+./experiments/E000/run_sail.sh full --language S03 --width 4 --seed 17
+```
+
+To run the entire matrix, including any remaining work after a partial run,
+use the unfiltered command. The same command resumes after interruption.
+
+```bash
+./experiments/E000/run_sail.sh full
+```
+
+The full matrix comprises three languages × two widths × three seeds
+(17, 42, 73) × three models = 54 runs. Every run has five epochs of 64
+documents, 262,144 targets per epoch and 1,310,720 total. Validation has
+32,768 targets per epoch. The shared protocol uses CPU FP32, AdamW with
+constant 3e-4 learning rate, decay 0.1, gradient clipping at 1, up to
+eight active documents per step and microbatches of two for MAC and eight
+for attention. Tail batches may have fewer streams or targets. The full
+study is opt-in. Allow roughly nine hours on the measured M5 Max, based
+on two training steps and one validation document per configuration on
+S03. Timing can vary with sustained load and document lengths.
+
+### Recovery and results
+
+Press Ctrl+C once. The launcher finishes the current step or evaluation
+and saves progress. Repeat the command to continue. An abrupt exit can lose
+work since the last commit. The driver saves at initialization, about every
+five minutes and after each epoch. It retains the previous checkpoint and
+epoch boundaries. Restoration checks hashes and falls back to the most
+recent intact entry. Each checkpoint includes the complete committed
+metrics, ordered cursor, stream state, RNG and optimizer state. The
+`metrics.json` view is rebuilt on resume. Only load trusted local files.
+
+Under `runs/E00016d/{smoke,full}/`, a folder such as `S03-4x-17/` contains
+`comparison.json` and three model folders. Each holds `run.json`,
+`checkpoints.json`, indexed weights and `metrics.json`. Keep them together.
+On unfiltered completion the launcher creates `results.json`, `paired.csv`
+and `analysis.zip`. The ZIP contains comparison results, metrics, manifests
+and checkpoint indexes. Model weights remain local. To regenerate the CSV
+from the ZIP using only Python's standard library, run
+
+```bash
+.venv/bin/python experiments/E000/sail_report.py runs/E00016d/full/analysis.zip
+```
+
+**Exercise.** Compare the oracle to the 64-symbol control on S02 and S03.
+Then compare MAC to both controls and its own reset result on S03.
+If all models struggle on S02, treat that as a warning about training
+before drawing conclusions about delayed recall.
