@@ -118,3 +118,10 @@ checks final checkpoints before evaluation. It reuses verified historical
 E000.12 and E000.14 outputs when present. The analysis ZIP is an export of
 measurements and provenance. Recovery uses the local indexed checkpoints.
 All launcher artifacts stay under ignored `runs/`.
+
+The standalone 4SAIL benchmark in `experiments/E000/sail4` uses Python's
+standard library. Its v1 specification and language laws define closed
+symbolic processes. A separate corpus module creates, fingerprints and
+replays releases under `runs/4SAIL/v1`. Document identity is independent of
+corpus scale. The installed Ecole CLI, historical datasets and release
+contracts remain unchanged. See the [4SAIL manifest contract](experiments/E000/sail4/README.md#files-and-integrity).

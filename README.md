@@ -97,3 +97,7 @@ saved gated MAC models with the NeurIPS 2025 paper and includes CPU probes.
 Run the [E000.15 launcher](experiments/E000/README.md#one-command-launcher)
 with `./experiments/E000/run_width.sh full` from this directory. It resumes
 the CPU matrix and writes the measurement bundle to `runs/E00015/analysis.zip`.
+
+[4SAIL v1](experiments/E000/sail4/README.md) defines four artificial
+languages on ABCD for E000.16. It includes variable-length linear and
+circular documents, replayable releases and probability-based checks.

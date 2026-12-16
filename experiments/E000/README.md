@@ -1003,3 +1003,10 @@ the ZIP after verification. It includes the following files.
 Weights and optimizer tensors stay outside the bundle. Epoch training bits
 reflect 32× answer weighting. Validation bits use the ordinary target mean.
 Session wall times include overhead, while active time covers optimizer steps.
+
+## 15 · E000.16a–c · 4SAIL
+
+The [4-letter Synthetic Artificial Intelligence Languages](sail4/README.md)
+benchmark defines four symbolic processes, reproducible linear and circular
+corpora, and an exercise comparing local and delayed predictability.
+All four small and medium releases can be rebuilt from the v1 specification.

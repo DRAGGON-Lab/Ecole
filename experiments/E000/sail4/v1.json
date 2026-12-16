@@ -1,0 +1,21 @@
+{
+  "name": "4SAIL",
+  "title": "4-letter Synthetic Artificial Intelligence Languages",
+  "version": 1,
+  "alphabet": "ABCD",
+  "languages": {
+    "S01": {"name": "Independent", "lag": 0, "increments": [[0, 1, 2, 3]]},
+    "S02": {"name": "Local", "lag": 1, "increments": [[0, 0, 1, 2]]},
+    "S03": {"name": "Delayed", "lag": 128, "increments": [[0, 0, 1, 2]]},
+    "S04": {"name": "Switching", "lag": 1, "increments": [[0, 0, 1, 2], [0, 0, -1, -2]], "switch_denominator": 64}
+  },
+  "documents": {
+    "mean_length": 4096,
+    "maximum_deviation": 512,
+    "topologies": ["linear", "circular"],
+    "seed": 17,
+    "sampler": "shake256-v1"
+  },
+  "training_documents": {"nano": 4, "micro": 16, "small": 64, "medium": 256, "large": 1024},
+  "evaluation_documents": {"validation": 8, "test": 16}
+}
