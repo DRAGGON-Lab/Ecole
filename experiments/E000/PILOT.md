@@ -520,3 +520,59 @@ The small number of prompts and draws limits comparisons of decoder quality.
 a generated run of repeated digits can disrupt a command slot. Then select
 all seeds and compare sampled programs. Grammar and register correctness
 measure only two aspects of generative performance.
+
+## E000.14 · Can a retrieved value guide a whole continuation?
+
+Six frozen epoch-16 CPU models ran on the same eight E000.12 replacement
+backgrounds at eight input lengths. The digit-only predictions reproduced
+E000.12. Each cell counts successes among 96 presentations across the same
+three training seeds. No further training or test evaluation took place.
+
+| Context | MAC recall | Program 8 | Program 16 | Program 32 | Echo 8 | Echo 16 | Echo 32 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 64 | 93 | 28 | 0 | 0 | 14 | 5 | 2 |
+| 96 | 85 | 12 | 0 | 0 | 15 | 15 | 15 |
+| 128 | 78 | 8 | 0 | 0 | 16 | 13 | 12 |
+| 256 | 69 | 11 | 0 | 0 | 15 | 10 | 9 |
+| 512 | 53 | 13 | 0 | 0 | 7 | 3 | 3 |
+| 1,024 | 51 | 16 | 0 | 0 | 6 | 1 | 0 |
+| 2,048 | 42 | 19 | 1 | 0 | 0 | 0 | 0 |
+| 4,096 | 16 | 9 | 0 | 0 | 0 | 0 | 0 |
+
+The rolling Transformer achieved zero complete outputs in either task.
+MAC reset produced zero complete programs, 16 complete echoes of length
+eight, 16 of length sixteen and zero of length 32 across 768 presentations
+per output size. It can get a single target right by repeating a constant.
+The controls do not measure native long attention.
+
+**A closer look at 1,024.** MAC generated the correct first echo symbol in
+50 of 96 presentations when all seven task symbols competed. Six stayed
+correct for eight symbols. In the program task, 45 final digits were correct,
+30 outputs had valid structure and 16 met both criteria. Counts of complete
+eight-symbol programs were 12, 3 and 1 across seeds 17, 42 and 73.
+
+As a post hoc check, count matched quartets where two or more different
+target values led to complete success. A constant guess cannot pass this
+check. At 1,024, MAC passed 5 of 24 quartets for eight-symbol programs and
+zero for eight-symbol echo. At 4,096, none of the nine successful programs
+shared their quartet with a second success. The eight backgrounds recur
+across seeds. The small sample limits claims about generalization.
+
+**Cost and diversity.** Across contexts, MAC produced 3.09 distinct
+eight-symbol program strings per quartet on average. The window produced
+1.19 and reset produced 1.00. Different strings can reflect mistakes.
+Median batch times after context processing were approximately 695 ms for
+MAC, 7 ms for the window and 696 ms for reset on this CPU setup. These
+reference timings include partial-segment replay and concurrent jobs.
+
+**Interpretation.** Retrieval sometimes affected generation. Reliable control
+of a whole continuation remains unproven. Training only supervised a single
+final answer. Repetition was never requested in the training data, and the
+additional program block shifts the learned layout. Longer program outputs
+also receive less scaffolding. Even the shortest context is a difficult
+generation task here, which limits conclusions about long-range memory.
+
+**Exercise.** In `runs/E00014/conditional.html`, choose seed 17, context
+1,024 and background 0. Compare the eight-symbol echo outputs for digits
+2 and 3. Then inspect the corresponding program outputs. Which part of
+each continuation depends on the distant digit?

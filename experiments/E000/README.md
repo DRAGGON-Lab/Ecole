@@ -702,3 +702,98 @@ The dashboard is self-contained. No test partition is used.
 replacement can still be visible after the initial cue disappears. Then set
 the seed to 42 and choose greedy program generation. Read a failed example.
 Does it violate the command layout, return the wrong digit, or both?
+
+## 13 · E000.14 long-context conditional generation
+
+Can a model produce a whole continuation that respects an earlier write?
+Reuse the E000.12 write quartets and frozen epoch-16 CPU checkpoints.
+A quartet shares all inputs except the four copies of the digit following
+R at input index 32, with BOS at zero. Each of 8 backgrounds is evaluated
+with 3 model seeds and all 4 target digits. The resulting 96 presentations
+per cell reuse prompts across seeds. The earlier test partition stays reserved.
+
+### Two different demands on the model
+
+**Program preservation** asks for a legal three-K block ending in Q and
+the original register digit. After an unqueried context of L inputs the
+model receives the beginning of a 33-symbol block. Every active slot has
+K, four copies of a candidate digit and five filler digits. After three
+slots come one extra filler digit, Q and the answer. Filler can be any
+digit. The model receives the first 33 − N symbols and generates N.
+
+| N | Prompt length including BOS | What the model must supply |
+|---:|---:|---|
+| 8 | L + 25 | Six filler digits, Q, answer |
+| 16 | L + 17 | Remaining filler, last command and candidate, filler, Q, answer |
+| 32 | L + 1 | Everything after the first K |
+
+Structure requires all three commands to be K. Even a legal R that happens
+to write the correct digit fails preservation. This is an evaluation rule.
+The model receives no extra instruction specifying future commands. The
+extension places an extra block after a training-length or longer context.
+Changing N changes how much structure is supplied. Differences between N
+values therefore combine length and prompt difficulty.
+
+**Echo** ends the E000.12 prompt with Q at input L and asks for N copies
+of the correct register digit. Only the first answer was supervised in
+training. This tests zero-shot repetition. Each prompt has one 32-symbol
+greedy rollout, also scored at prefixes 8 and 16. An answer can influence
+the rest of generation through ordinary feedback. Even perfect repetition
+would not establish independent retrieval at every output position.
+
+### Metrics and controls
+
+* Complete is the primary measure. It requires the entire output to satisfy
+  the task. Structure ignores the identity of the answer. For echo, any one
+  digit repeated throughout has valid structure.
+* Answer checks only the program's final symbol or the echo's first symbol.
+  Recall replays the E000.12 digit-only ranking on the original Q branch.
+  All generated tokens compete across the seven task symbols.
+* Distinct is the mean number of different output strings in a quartet.
+  It measures sensitivity to the write, including changes that are wrong.
+* Batch ms is median CPU decode time for four prompts. It excludes shared
+  context processing, file I/O and text conversion. Echo timing includes
+  the query segment. Program timing includes the partial block. These are
+  local reference implementation timings under concurrent seed workloads.
+
+The Transformer slides a 64-input window per output. MAC carries state over
+32-input segments. Reset drops state at each segment boundary, including
+between the echo query and the feedback of its answer. The decoder commits
+only complete context segments. For each partial output it replays the
+growing prefix from the same segment-start state with padding masked. No
+correct output symbols are provided during decoding. When the write is
+invisible, each deterministic control must generate identical strings within
+a quartet. This can yield up to 25% complete accuracy by constant guessing.
+The full-length attention baseline remains untested.
+
+### Reproduce the evaluation
+
+Use the worktree in section 8, the E000.10 checkpoints and the E000.12
+retrieval results. The report compares every digit-only query prediction
+against those saved predictions and checks quartet symmetry, prefix
+consistency, input hashes and source identities.
+
+```bash
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src"
+../ATCG-FM/.venv/bin/python experiments/E000/conditional.py
+python3 experiments/E000/conditional_report.py
+open runs/E00014/conditional.html
+```
+
+Pass `--seed 17` to evaluate one seed. Rerun to continue after a stop.
+The evaluator saves each completed model, seed and background atomically.
+It refuses to reuse a file with conflicting metadata. The report requires
+all six checkpoints' results. It writes `summary.csv` and `continuations.csv`.
+The latter repeats quartet latency and diversity for each member.
+
+**Exercise.** Select Echo at 64 inputs. Find a correct first digit followed
+by an error. Increase output length from eight to 32. Why can complete
+accuracy only stay constant or decrease for these nested prefixes? Compare
+the program task, where the model receives a different partial block at
+each length.
+
+The dashboard's **2+** column is an exploratory diagnostic. It counts the
+fraction of matched quartets with at least two complete continuations for
+different targets. No constant output can achieve this. Each CSV row in a
+quartet repeats its shared 2+ indicator.

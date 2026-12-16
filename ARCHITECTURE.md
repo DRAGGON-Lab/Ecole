@@ -91,3 +91,8 @@ distractor stream. Generation uses the reference decoder and grades
 its outputs with a closed digit grammar. The standard-library report
 checks source identities and predictions. Both studies keep their
 results separate from training archives.
+
+E000.14 branches generation from the E000.12 write streams. It uses the
+existing ATCG-FM segment interface and the epoch-16 checkpoints without
+training. A standalone report verifies the original digit predictions,
+scores free-running continuations and checks hidden-instruction symmetry.
