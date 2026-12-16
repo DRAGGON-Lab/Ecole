@@ -63,6 +63,9 @@ def test_report_recomputes_scores():
         scores = tasks.score(rows, predictions)
         saved = {**scores, "bits": 0, "predictions": predictions}
         transfer_report.verify(rows, saved)
+        counts = transfer_report.program_counts(rows, predictions)
+        assert sum(v["total"] for v in counts.values()) == len(rows)
+        assert all(v["correct"] == 16 for v in counts.values())
         with pytest.raises(ValueError, match="mismatch"):
             transfer_report.verify(rows, {**saved, "both": 0})
         for mode in transfer_report.MODES:

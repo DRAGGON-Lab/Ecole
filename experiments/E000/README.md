@@ -577,7 +577,7 @@ checkpoints with matching metadata. Each JSON under `runs/E00011` stores the
 source run identity, checkpoint digest, evaluation and generator digests,
 probe hashes, predictions and scores. The report checks all 18 files against
 their sources and recomputes digit metrics from the predictions. It exports
-`transfer.csv` and `transfer.html`. Both commands accept `--root` for the
+`transfer.csv`, per-program counts in `programs.csv` and `transfer.html`. Both commands accept `--root` for the
 E000.10 directory and `--out` for E000.11 results.
 
 ### Exercise

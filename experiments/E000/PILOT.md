@@ -422,3 +422,46 @@ although the reset itself also changes the distribution of internal states.
 from epochs eight to sixteen. Inspect KKK and RKK separately. When a model
 succeeds on these fixed instruction layouts, what evidence would you need to
 conclude it can execute a longer, unfamiliar program?
+
+## E000.11 · Does the rule transfer?
+
+We evaluated all 18 frozen E000.10 checkpoints on 832 new synthetic digit
+prompts each. The evaluator checked model tensors and checkpoint hashes for
+changes. Epoch 16 is the primary comparison. The dashboard also shows epochs
+four and eight. No optimizer ran in this evaluation. Test stayed reserved.
+
+Each cell reports the mean percentage of changed-answer pairs solved across
+seeds 17, 42 and 73. The denominator is per seed. Identical probes were reused
+across training seeds. MAC reset uses the same trained weights.
+
+| Probe | Pairs | Full Transformer | MAC | MAC reset |
+|---|---:|---:|---:|---:|
+| Familiar layout | 60 | 100.00% | 96.11% | 2.22% |
+| Shifted positions | 60 | 67.78% | 48.33% | 2.22% |
+| Longer delay | 60 | 37.22% | 37.22% | 5.56% |
+| Repeated candidates | 60 | 100.00% | 80.00% | 2.78% |
+| Two commands | 28 | 96.43% | 96.43% | 4.76% |
+| Four commands | 124 | 70.70% | 50.81% | 0.27% |
+
+**Reading the tie.** On the longer delay, full attention solved 25, 34 and
+8 pairs. MAC solved 24, 21 and 22. The same mean hides different behavior.
+For individual prompts ending in R, MAC was correct 97.92% of the time.
+For prompts ending in K it was correct 42.19% of the time. The corresponding
+full-attention scores were 67.19% and 55.73%.
+
+| Final K on longer delay | Full Transformer | MAC |
+|---|---:|---:|
+| Keep original cue (KKK) | 47 / 48 | 46 / 48 |
+| Retain earlier replacement (KRK, RKK, RRK) | 60 / 144 | 35 / 144 |
+
+MAC retained earlier replacements on 143 of 144 familiar-layout presentations.
+This comparison suggests a specific difficulty using writes at unfamiliar
+positions. Earlier writes now occur in the first segment, the last command
+moves to the start of segment two, and more distractors precede the query.
+The probe cannot isolate those effects. Four commands also require closer
+spacing. These small, correlated groups support exploratory conclusions only.
+
+**Exercise.** In `runs/E00011/programs.csv`, filter for epoch 16, mode mac
+and program RKK. Compare control against delay, then repeat for KKK.
+These programs both end in two keep instructions. What changes is the source
+of the digit that must survive.

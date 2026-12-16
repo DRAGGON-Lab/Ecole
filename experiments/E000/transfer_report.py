@@ -37,6 +37,16 @@ def verify(rows, result):
             raise ValueError(f"prediction mismatch for {key}")
 
 
+def program_counts(rows, predictions):
+    counts = {}
+    for row, pred in zip(rows, predictions, strict=True):
+        program = "".join(c for c in row if c in "KR")
+        values = counts.setdefault(program, {"correct": 0, "total": 0})
+        values["correct"] += int(str(pred) == row[-1])
+        values["total"] += 1
+    return counts
+
+
 def read(root, out):
     collect(root)
     tasks = suite()
@@ -46,6 +56,7 @@ def read(root, out):
         for f in ("transfer.py", "transfer_tasks.py")
     ]
     records = []
+    programs = []
     for seed in SEEDS:
         for model in ("full", "mac"):
             folder = root / "w32" / f"pilot-micro-selective-{model}-L64-H2-{seed}-cpu"
@@ -69,6 +80,17 @@ def read(root, out):
                     for mode in ["mac", "reset"] if model == "mac" else ["full"]:
                         values = result["results"][case][mode]
                         verify(rows, values)
+                        for program, counts in program_counts(rows, values["predictions"]).items():
+                            programs.append(
+                                {
+                                    "case": case,
+                                    "mode": mode,
+                                    "epoch": epoch,
+                                    "seed": seed,
+                                    "program": program,
+                                    **counts,
+                                }
+                            )
                         records.append(
                             {
                                 "case": case,
@@ -78,7 +100,7 @@ def read(root, out):
                                 **{k: v for k, v in values.items() if k != "predictions"},
                             }
                         )
-    return records
+    return records, programs
 
 
 def aggregate(records, epoch, seed="Mean"):
@@ -158,7 +180,11 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=Path("runs/E00010"))
     parser.add_argument("--out", type=Path, default=Path("runs/E00011"))
     args = parser.parse_args()
-    records = read(args.root, args.out)
+    records, programs = read(args.root, args.out)
+    with (args.out / "programs.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(programs[0]))
+        writer.writeheader()
+        writer.writerows(programs)
     with (args.out / "transfer.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(records[0]))
         writer.writeheader()
