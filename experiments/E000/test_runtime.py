@@ -553,3 +553,37 @@ def test_context_branches_and_generation(name):
     sample = complete(model, "2", 1.0, 13001)
     assert len(sample) == 5 and sample == complete(model, "2", 1.0, 13001)
     torch.testing.assert_close(initial, model.state_dict(), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("name", ["full", "mac"])
+def test_conditional_decode(name):
+    from atcg.runtime import StatefulInferencePolicy, forward_independent_sequences
+    from conditional import TOKENIZER, choose, evaluate
+    from conditional_tasks import inputs, prompt
+
+    bench.ready("cpu")
+    model = bench.make(name, "nano", 64, "cpu", 17, TOKENIZER).model.eval()
+    rows, block = inputs(0)
+    records = evaluate(model, rows, block, lengths=(64,))
+    mode = "mac" if name == "mac" else "window"
+    for trial in records:
+        if trial["mode"] != mode:
+            continue
+        size = trial["size"]
+        prompts = [prompt(row, 64, trial["task"], size, block) for row in rows]
+        for pos in (0, size - 1):
+            tokens = torch.tensor(
+                [
+                    TOKENIZER.encode(p + text[:pos], add_bos=True)
+                    for p, text in zip(prompts, trial["outputs"], strict=True)
+                ]
+            )
+            direct = forward_independent_sequences(
+                model,
+                tokens if name == "mac" else tokens[:, -64:],
+                pad_id=TOKENIZER.pad_id,
+                stateful_policy=StatefulInferencePolicy(memory_mode="adaptive"),
+            )
+            expected = choose(direct.logits[:, -1]).tolist()
+            assert expected == [TOKENIZER.encode(text[pos])[0] for text in trial["outputs"]]
+    assert all(p.grad is None for p in model.parameters())
