@@ -387,3 +387,38 @@ to other programs, lengths and held-out examples remains unmeasured.
 overall accuracy with Both. The model got more individual answers right
 while solving the same total number of pairs. Then inspect the 8× full
 Transformer one seed at a time before drawing conclusions from the mean.
+
+## E000.10 · Does the gap persist with more training?
+
+Six CPU continuations at Ecole revision 2c334f2 restored E000.9's 32×
+epoch-four checkpoints with ATCG-FM dba4846. They kept the original optimizer,
+seed, data order and validation protocol. Each added 1,920 optimizer steps
+on the same training rows. The report verified all six parent histories,
+2,560 steps per run and 18 milestone checkpoint digests. Test stayed reserved.
+
+| Mode | Epoch | Pairs solved by seed 17 / 42 / 73 | Both | Overall | Answer bits |
+|---|---:|---|---:|---:|---:|
+| Full Transformer | 4 | 144 / 144 / 144 | 100% | 100% | 0.0744 |
+| Full Transformer | 8 | 144 / 144 / 144 | 100% | 99.90% | 0.0159 |
+| Full Transformer | 16 | 144 / 144 / 144 | 100% | 99.90% | 0.0092 |
+| MAC | 4 | 67 / 82 / 63 | 49.07% | 72.71% | 1.1119 |
+| MAC | 8 | 141 / 143 / 144 | 99.07% | 99.48% | 0.0502 |
+| MAC | 16 | 142 / 139 / 144 | 98.38% | 98.96% | 0.0681 |
+| MAC reset | 4 | 1 / 0 / 2 | 0.69% | 27.92% | 4.7781 |
+| MAC reset | 8 | 0 / 4 / 9 | 3.01% | 30.83% | 6.7793 |
+| MAC reset | 16 | 6 / 0 / 15 | 4.86% | 34.58% | 5.3682 |
+
+**Finding.** MAC gained 50 percentage points between epochs four and eight.
+Between eight and sixteen it solved one additional pair for seed 17, four
+fewer for seed 42 and the same number for seed 73. The mean decline was
+0.69 percentage points. These three training seeds share 144 validation
+pairs, so the data do not establish a lasting plateau or overfitting.
+MAC learned more slowly on this task and nearly closed the accuracy gap.
+At epoch sixteen the full Transformer still assigned higher probability to
+the correct answer on average. Clearing MAC state sharply reduced performance,
+although the reset itself also changes the distribution of internal states.
+
+**Exercise.** In `runs/E00010/exposure.html`, compare MAC seed 42 with seed 73
+from epochs eight to sixteen. Inspect KKK and RKK separately. When a model
+succeeds on these fixed instruction layouts, what evidence would you need to
+conclude it can execute a longer, unfamiliar program?
