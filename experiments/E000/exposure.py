@@ -7,6 +7,9 @@ MILESTONES = (4, 8, 16)
 PILOT_DRIVER = "81c31276a65e649626484c4603f8eb553b580a154baf35e49653f8eb9946fd72"
 
 
+CONTINUATION_DRIVER = "5b225dd6f611630e22068d39bebeb353d10114708a022b67045284ed44ea3009"
+
+
 def fingerprint(spec):
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
@@ -16,11 +19,10 @@ def parent_data(folder, expected):
     manifest = json.loads((folder / "run.json").read_text())
     identity = manifest.pop("identity")
     manifest.pop("ecole")
-    old = {**expected, "code": [PILOT_DRIVER, *expected["code"][1:]]}
-    if fingerprint(manifest) != identity or identity not in (
-        fingerprint(expected),
-        fingerprint(old),
-    ):
+    drivers = (expected["code"][0], PILOT_DRIVER, CONTINUATION_DRIVER)
+    if fingerprint(manifest) != identity or identity not in {
+        fingerprint({**expected, "code": [driver, *expected["code"][1:]]}) for driver in drivers
+    }:
         raise ValueError("incompatible E000.9 parent")
     entry = json.loads((folder / "checkpoints.json").read_text())[0]
     steps = expected["budget"]["train"] * 4 // expected["optimizer"]["global_batch_size"]

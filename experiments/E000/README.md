@@ -803,3 +803,122 @@ quartet repeats its shared 2+ indicator.
 Read the [NeurIPS 2025 comparison and CPU exercise](FIDELITY.md) before
 interpreting E000.10–14. The archived MAC uses 2× expansion and local learned
 positions. The audit measures the size of a 4× variant without training it.
+
+## 14 · E000.15 memory width
+
+Does a wider neural memory improve selective recall more than spending the
+same additional parameter budget on the Transformer? This first experiment
+changes width only. Positions, tokenwise writes, the gate design and the
+attention mask retain the [audited implementation](FIDELITY.md).
+
+| Arm | Memory expansion | Outer SwiGLU hidden | Trainable | State scalars per stream |
+|---|---:|---:|---:|---:|
+| E000.10 full | — | 568 | 251,904 | 0 |
+| E000.10 MAC | 2× | 160 | 251,392 | 67,968 |
+| E000.15 full | — | 784 | 334,848 | 0 |
+| E000.15 MAC | 4× | 160 | 334,336 | 134,016 |
+
+Both arms add 82,944 trainable parameters. MAC expands 64 → 256 → 64,
+including wider channel gates. The Transformer spends its increase on the
+outer network. This controls parameter count within 0.16% at the new size.
+Fast-state size, compute and parameter allocation still differ. A gain
+cannot be attributed exclusively to MLP capacity.
+
+### Fixed protocol
+
+Use the [section 8 worktree](#8--e0009-final-answer-supervision) and trusted
+local checkpoints. Run from Ecole. The two new arms start from scratch.
+They share the historical 64-symbol synthetic selective task, training order,
+seven-symbol alphabet plus four special IDs, 32× final-answer weight,
+CPU FP32, AdamW at constant 3e-4, decay 0.1, clip 1 and eight examples per
+step. MAC uses two 32-token segments with horizon two and microbatches of two.
+The Transformer uses one 64-token window and microbatches of eight.
+The pilot uses 1,280 train, 320 validation and 640 held-out examples.
+After 16 epochs each model has 2,560 steps and 1,310,720 targets.
+Validation runs every epoch. Keep the held-out set sealed during comparison.
+
+### Exercise · interrupt a smoke run
+
+The default smoke stage uses the actual model sizes with 40 examples per
+partition and two epochs. Use a fresh root for a repeat. Each start refuses
+an existing run. Ctrl+C once pauses at a completed step.
+
+```bash
+PY=../ATCG-FM/.venv/bin/python
+E=experiments/E000
+P="$PWD/runs/ATCG-FM-E0009/packages"
+export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src:$P/atcg-sequence/src"
+for arm in full mac; do
+  "$PY" "$E/bench.py" start --width --model "$arm" --root runs/width-lesson --pause-at 2
+  "$PY" "$E/bench.py" resume --width --model "$arm" --root runs/width-lesson
+done
+"$PY" "$E/width.py" --root runs/width-lesson --probes
+"$PY" -m pytest -q "$E/test_width.py"
+```
+
+Predict the target count at the pause and after resume. Eight records of
+64 targets yield 512 per step, so the expected counts are 1,024 and 5,120.
+The tests compare all non-timing training and validation metrics, optimizer,
+weights, training state, PyTorch RNG and stream state against a continuous run.
+
+### Smoke observations
+
+Seed 17 reached 35% final-answer validation accuracy for full and 40% for MAC
+(35% with reset). Each got 25% cue and write retrieval at both 64 and 128
+inputs on one quartet, 25% exact echo and 0% exact program generation across
+8, 16 and 32 generated symbols. These ten-step checks establish executability.
+They are too small to judge the width hypothesis. The held-out set was unused.
+
+| Smoke arm | Run identity (SHA-256) |
+|---|---|
+| full | `84c7456ecfe7d4c7865ad05678de1fb238548b3f7b326701387700732ebb2d93` |
+| mac | `771448c58f5ed4698e2139d768e86ab9227706c9f918f3e009295398c47e9f3b` |
+
+### Pilot · opt in one run at a time
+
+Use the shell setup above. Repeat with each of `full` and `mac` and seeds
+17, 42 and 73. Only use the resume command after a pause or interruption.
+
+```bash
+arm=mac
+seed=17
+"$PY" "$E/bench.py" start --width --stage pilot --model "$arm" --seed "$seed"
+```
+
+```bash
+"$PY" "$E/bench.py" resume --width --stage pilot --model "$arm" --seed "$seed"
+```
+
+Each run occupies `runs/E00015/w32/{stage}-micro-selective-{arm}-L64-H2-{seed}-cpu/`.
+Keep `run.json`, `metrics.jsonl`, `checkpoints.json` and all indexed weights
+together. The manifest binds study, configuration, split hashes, environment,
+driver and runtime. The checkpoint index retains the latest, previous and
+completed epochs 4, 8 and 16. The reader verifies milestone hashes, committed
+offsets and ordered target counts. Smoke and pilot folders are independent.
+
+### Compare the frozen models
+
+After the six new pilots, use the historical six E000.10 archives alongside
+them. Omit `--probes` for validation only. Add `--seed 17` to inspect a single
+completed quartet with `width.py`. The paired report requires all seeds.
+
+```bash
+"$PY" "$E/width.py" --pilot --probes > runs/E00015/results.json
+"$PY" "$E/width_report.py" runs/E00015/results.json
+```
+
+Probes repeat E000.12 retrieval and E000.14 conditional decoding on eight
+backgrounds through 4,096 inputs. Results include whole-state reset and
+rolling-window controls. The program and echo accuracies use exact success
+as defined in section 13. Groups are cached under `runs/E00015/probes/{stage}`
+with checkpoint and code hashes. Rerun the command to continue at the first
+missing group. Changed or damaged cache entries are rejected.
+
+The primary outcome is epoch-16 validation final-answer accuracy. For each
+seed calculate MAC minus full within each study, then subtract the historical
+gap from the new gap. A change of 0.05 means the relative MAC advantage grew
+by five percentage points. Inspect all three values alongside the mean.
+Both-correct accuracy on command pairs with different answers, retrieval by
+delay and exact generation are secondary. A hidden cue gives the 64-token
+control no direct access to that information. Interpret these results
+separately from cases where both models can see the cue.

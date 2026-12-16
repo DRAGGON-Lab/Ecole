@@ -102,3 +102,12 @@ installed package. It checks archived models through the existing loader and
 uses ATCG-FM constructors for parameter counts. The historical MAC preset
 uses 2× neural memory expansion and learned segment positions. The audit
 keeps the original experiment drivers and checkpoint identities unchanged.
+
+E000.15 uses an explicit `bench.py --width` protocol. It starts fresh runs
+in `runs/E00015` and shares the selective generator, ordered trainer and
+milestone policy. The historical E000.10 fork still requires a verified
+epoch-four parent. Compatibility checks recognize the preceding driver
+hashes for historical studies only. The standalone `width.py` loads final
+archives, rechecks the training protocol and runs optional frozen probes.
+`width_report.py` computes paired contrasts using only the standard library.
+These scripts leave the installed package and dataset release schema unchanged.

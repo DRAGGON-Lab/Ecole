@@ -25,10 +25,10 @@ FILES = (
 )
 
 
-def verify(records, model, group, reference):
+def verify(records, model, group, reference, *, lengths=LENGTHS):
     modes = ("window",) if model == "full" else ("mac", "reset")
     trials = {(r["mode"], r["context"], r["task"], r["size"]): r for r in records}
-    keys = {(m, n, t, s) for m in modes for n in LENGTHS for t in TASKS for s in SIZES}
+    keys = {(m, n, t, s) for m in modes for n in lengths for t in TASKS for s in SIZES}
     if set(trials) != keys or len(records) != len(keys):
         raise ValueError("incomplete or duplicate trial")
     rows, block = inputs(group)

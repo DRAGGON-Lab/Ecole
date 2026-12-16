@@ -36,15 +36,19 @@ def revision(path):
     return subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
 
 
-def make(name, scale, length, device, seed, tokenizer=TOK):
+def make(name, scale, length, device, seed, tokenizer=TOK, *, width=False):
     random.seed(seed)
     torch.manual_seed(seed)
     d, a, m = SIZES[scale]
+    if width:
+        if scale != "micro" or name not in ("mac", "full"):
+            raise ValueError("invalid width arm")
+        a = 784
     mac = name == "mac"
     segment = length if name == "full" else 32
     shared = {"vocab_size": tokenizer.vocab_size, "d_model": d, "n_heads": 4, "n_layers": 2}
     cfg = (
-        titans_mac_tiny(**shared, segment_length=segment)
+        titans_mac_tiny(**shared, segment_length=segment, memory_expansion_factor=4 if width else 2)
         if mac
         else attention_tiny(**shared, max_seq_len=segment)
     )
@@ -223,9 +227,11 @@ def train(a):
     if a.stage not in budgets:
         raise ValueError(f"{a.task} supports {list(budgets)}")
     b = budgets[a.stage]
+    if a.width:
+        b = dataclasses.replace(b, epochs=16 if a.stage == "pilot" else 2, scale="micro")
     scale = a.scale or b.scale
     rows, hashes = build(a.task, b, a.length)
-    t = make(a.model, scale, a.length, a.device, a.seed, tokenizer)
+    t = make(a.model, scale, a.length, a.device, a.seed, tokenizer, width=a.width)
     ds = dataset(rows["train"], t.segment_length, a.horizon, tokenizer)
     spec = {
         "version": 1,
@@ -251,16 +257,22 @@ def train(a):
             answer_weight=a.answer_weight,
             runtime=digest(Path(inspect.getfile(OrderedComparisonTrainer))),
         )
-    if a.exposure:
+    if a.exposure or a.width:
         import exposure
 
-        parent_spec = spec
+        spec["code"].append(digest(HERE / "exposure.py"))
+    if a.width:
+        spec["study"] = "E000.15"
+        expected = (334336, 134016) if a.model == "mac" else (334848, 0)
+        if (spec["params"], spec["state"]) != expected:
+            raise ValueError("width architecture changed")
+    if a.exposure:
+        parent_spec = {**spec, "code": spec["code"][:-1]}
         b = dataclasses.replace(b, epochs=16)
         spec = {
             **spec,
             "budget": dataclasses.asdict(b),
             "study": "E000.10",
-            "code": [*spec["code"], digest(HERE / "exposure.py")],
         }
     root = (
         a.root
@@ -294,7 +306,11 @@ def train(a):
             state["dataset_fingerprint"] = identity
             atomic(manifest, dict(identity=identity, ecole=revision(HERE), **spec))
         else:
-            recorded = json.loads(manifest.read_text())["identity"]
+            saved = json.loads(manifest.read_text())
+            recorded = saved.pop("identity")
+            saved.pop("ecole")
+            if a.width and saved != spec:
+                raise ValueError("incompatible width manifest")
             if recorded != identity:
                 from compatibility import compatible
 
@@ -371,7 +387,7 @@ def train(a):
                         "step": t.state.step,
                         "epoch": state["epoch"],
                     }
-                    if a.exposure:
+                    if a.exposure or a.width:
                         history = json.loads(index.read_text()) if prev else []
                         keep = exposure.retain(entry, prev, history, b.train // BATCH)
                     else:
@@ -460,9 +476,28 @@ def parse(args=None):
     p.add_argument("--pause-at", type=int)
     p.add_argument("--answer-weight", type=int, choices=(1, 8, 32))
     p.add_argument("--root", type=Path, default=HERE.parents[1] / "runs" / "E000")
+    p.add_argument("--width", action="store_true", help="E000.15 synthetic width study")
     p.add_argument("--exposure", action="store_true", help="E000.10 continuation from E000.9")
     p.add_argument("--source", type=Path, default=HERE.parents[1] / "runs" / "E0009")
     parsed = p.parse_args(args)
+    if parsed.width:
+        if (
+            parsed.exposure
+            or parsed.action == "probe"
+            or parsed.device != "cpu"
+            or parsed.model not in ("full", "mac")
+            or parsed.seed not in (17, 42, 73)
+            or parsed.task not in (None, "selective")
+            or parsed.stage not in (None, "smoke", "pilot")
+            or parsed.scale not in (None, "micro")
+            or parsed.length != 64
+            or parsed.horizon != 2
+            or parsed.answer_weight not in (None, 32)
+        ):
+            p.error("E000.15 requires full/mac, selective micro CPU, L64 H2 w32 and seed 17/42/73")
+        parsed.task, parsed.answer_weight = "selective", 32
+        if parsed.root == p.get_default("root"):
+            parsed.root = parsed.root.with_name("E00015")
     parsed.task = parsed.task or ("selective" if parsed.exposure else "recall")
     parsed.stage = parsed.stage or ("pilot" if parsed.exposure else "smoke")
     if parsed.exposure:

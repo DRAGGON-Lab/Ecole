@@ -90,3 +90,6 @@ tests whether a distant register write guides 8–32 generated symbols.
 
 The [E000 architecture audit](experiments/E000/FIDELITY.md) compares the
 saved gated MAC models with the NeurIPS 2025 paper and includes CPU probes.
+
+[E000.15](experiments/E000/README.md#14--e00015-memory-width) compares a
+4× memory MLP with a parameter-matched Transformer on synthetic digit programs.

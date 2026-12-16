@@ -19,11 +19,15 @@ SEEDS = (17, 42, 73)
 METRICS = ("overall", "both", *PROGRAMS, "answer_bits")
 
 
-def audit(folder, source=None):
+def audit(folder, source=None, *, width=False, smoke=False):
+    if (smoke and not width) or (width and source is not None):
+        raise ValueError("invalid archive protocol")
+    epochs, steps = (2, 5) if smoke else (16, 160)
+    study = "E000.15" if width else "E000.10"
     spec, events, _, head = read_run(folder)
     identity = spec.pop("identity")
     spec.pop("ecole")
-    if fingerprint(spec) != identity or spec["study"] != "E000.10":
+    if fingerprint(spec) != identity or spec["study"] != study:
         raise ValueError("invalid exposure manifest")
     if (
         spec["task"],
@@ -32,28 +36,30 @@ def audit(folder, source=None):
         spec["length"],
         spec["budget"]["epochs"],
         spec["optimizer"]["device"],
-    ) != ("selective", 32, 2, 64, 16, "cpu"):
+    ) != ("selective", 32, 2, 64, epochs, "cpu"):
         raise ValueError("wrong exposure protocol")
-    if (head["epoch"], head["step"]) != (16, 2560):
+    if (head["epoch"], head["step"]) != (epochs, steps * epochs):
         raise ValueError(f"incomplete continuation in {folder}")
-    lineage = spec.pop("parent")
     log = folder / "metrics.jsonl"
-    verify_prefix(log, lineage)
+    if not width:
+        lineage = spec.pop("parent")
+        verify_prefix(log, lineage)
     if source:
         expected = {**spec, "code": spec["code"][:-1], "budget": {**spec["budget"], "epochs": 4}}
         expected.pop("study")
         if parent_data(source / "w32" / folder.name, expected)[0] != lineage:
             raise ValueError("different parent")
     refs = json.loads((folder / "checkpoints.json").read_text())
-    for epoch in MILESTONES:
-        name = f"step-{epoch * 160}-{epoch}.pt"
+    milestones = (epochs,) if smoke else MILESTONES
+    for epoch in milestones:
+        name = f"step-{epoch * steps}-{epoch}.pt"
         ref = next((item for item in refs if item["file"] == name), None)
         if not ref or hashlib.sha256((folder / name).read_bytes()).hexdigest() != ref["sha256"]:
             raise ValueError(f"invalid milestone {name}")
     with log.open("rb") as f:
-        for step in range(1, 2561):
+        for step in range(1, steps * epochs + 1):
             entry = json.loads(f.readline())
-            epoch = (step - 1) // 160 + 1
+            epoch = (step - 1) // steps + 1
             if (entry["kind"], entry["epoch"], entry["step"], entry["targets"], entry["n"]) != (
                 "train",
                 epoch,
@@ -62,7 +68,7 @@ def audit(folder, source=None):
                 512,
             ):
                 raise ValueError("inconsistent step history")
-            if step % 160 == 0:
+            if step % steps == 0:
                 event = json.loads(f.readline())
                 if (event["kind"], event["epoch"], event["targets"]) != (
                     "validation",
@@ -70,14 +76,14 @@ def audit(folder, source=None):
                     step * 512,
                 ):
                     raise ValueError("inconsistent validation history")
-                if epoch in MILESTONES and not any(
+                if epoch in milestones and not any(
                     (item["epoch"], item["step"], item["offset"]) == (epoch, step, f.tell())
                     for item in refs
                 ):
                     raise ValueError("misaligned checkpoint")
         if f.tell() != head["offset"]:
             raise ValueError("unexpected committed records")
-    return spec, events[:16]
+    return spec, events[:epochs]
 
 
 def collect(root, source=None):
