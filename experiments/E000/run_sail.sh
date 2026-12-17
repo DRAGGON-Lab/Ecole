@@ -16,7 +16,12 @@ fi
 P="$runtime/packages"
 export PYTHONPATH="$P/atcg-runtime/src:$P/atcg-models/src:$P/atcg-sequence/src"
 export PYTORCH_ENABLE_MPS_FALLBACK=0
+driver=sail_study.py
+if [[ "${1:-}" == extend ]]; then
+    driver=sail_exposure.py
+    shift
+fi
 if [[ "${1:-}" == full && -x /usr/bin/caffeinate ]]; then
     /usr/bin/caffeinate -i -w "$$" &
 fi
-exec "$python" -u experiments/E000/sail_study.py "$@"
+exec "$python" -u "experiments/E000/$driver" "$@"

@@ -106,3 +106,8 @@ circular documents, replayable releases and probability-based checks.
 compares each TITANS memory width with parameter-matched Transformers at
 two attention lengths. Run `./experiments/E000/run_sail.sh smoke` after
 building the small linear 4SAIL release.
+
+[E000.16e](experiments/E000/README.md#17--e00016e-extended-s03-exposure)
+continues the 18 S03 models from epoch 5 through 16. Use
+`./experiments/E000/run_sail.sh extend prepare` to verify and stage the
+checkpoints and `./experiments/E000/run_sail.sh extend full` to train or resume.

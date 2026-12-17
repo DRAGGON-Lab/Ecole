@@ -1134,3 +1134,72 @@ from the ZIP using only Python's standard library, run
 Then compare MAC to both controls and its own reset result on S03.
 If all models struggle on S02, treat that as a warning about training
 before drawing conclusions about delayed recall.
+
+## 17 · E000.16e extended S03 exposure
+
+Can the same models improve on the 128-symbol delay with more training?
+Every E000.16d Transformer-256 was close to two bits per symbol at epoch 3.
+Five of six improved by epoch 5. This follow-up fixes epoch 16 as the primary
+endpoint and tracks epochs 6, 8 and 12 along the way.
+
+Use the same pinned CPU environment and small linear 4SAIL release as
+[section 16](#16--e00016d-matched-language-models). Keep the original
+`runs/E00016d/full/S03-*` groups, including their manifests, comparison files,
+metrics, checkpoint indexes and final weights. The analysis ZIP lacks weights.
+The smoke command uses the corresponding E000.16d smoke groups. If those
+are missing, first run `./experiments/E000/run_sail.sh smoke`.
+
+```bash
+# Short check on two tiny S03 training documents, from epoch 1 to 3
+./experiments/E000/run_sail.sh extend smoke
+
+# Restore and verify all 18 epoch-5 starting states without training
+./experiments/E000/run_sail.sh extend prepare
+
+# Launch or resume the full S03 continuation
+./experiments/E000/run_sail.sh extend full
+
+# Inspect the most recent durable steps from a second terminal
+./experiments/E000/run_sail.sh extend status
+```
+
+Press **Ctrl+C once** to pause. Wait for the pause message before closing
+the terminal. A pause during validation can take until the epoch checkpoint.
+Repeat the same full command to resume. The launcher locks the output tree,
+checks experiment identities and saves every five minutes or at epoch end.
+If a continuation checkpoint is damaged the runner searches its index for
+the most recent intact one. The initial fork requires the exact final
+parent checkpoint. Keep both trees when transferring a running experiment.
+
+Each of seeds 17, 42 and 73 uses both 2× and 4× groups. Each group retains
+its matched Transformer-64, Transformer-256 and MAC-32. We keep the same
+documents, order, gradient horizon, constant learning rate, optimizer and
+FP32 precision. The extended runs start at step 685 with 1,310,720 targets
+and end at step 2,192 with 4,194,304 targets per model. Epoch 6 begins
+with fresh document state. Resuming within an epoch restores active streams.
+The 11 additional epochs increase exposure to the same 262,144 symbols.
+They introduce no new training documents.
+
+Outputs under `runs/E00016e/{smoke,full}/` follow section 16. Each
+`run.json` records the parent identities and checkpoint hashes. The child
+contains a separate starting checkpoint plus subsequent checkpoints.
+The metrics and reported training seconds include inherited epochs. For
+incremental training time, sum step seconds for epochs 6 through 16 only.
+The CPU estimate of 5.6 additional hours scales measured S03 step times by
+11/5 and excludes validation, checkpointing and pauses.
+
+Validation covers every epoch. The final `paired.csv` retains the original
+scores and MAC resets at both endpoints. The full `analysis.zip` can be
+re-read with the standard library.
+
+```bash
+.venv/bin/python experiments/E000/sail_report.py runs/E00016e/full/analysis.zip
+```
+
+**Exercise.** Follow seed 73 in the smaller group. Compare its Transformer-256
+at epochs 5, 6, 8, 12 and 16. Does it cross below the uniform baseline of
+2 bits per symbol? Check the other seeds before interpreting the mean.
+For MAC, compare the final score with Transformer-64 and with reset.
+A reset effect alone can reflect convolution history or a change in the
+frequency of restarts. This study measures validation predictions on S03.
+The test split and free-running generation remain separate.

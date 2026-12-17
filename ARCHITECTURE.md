@@ -136,3 +136,16 @@ E000.16d enforces a 5% maximum difference relative to MAC before training.
 Its 64- and 256-symbol controls share their parameter budget. The driver
 uses the pinned ATCG-FM ordered trainer, validation and checkpoint APIs.
 No training dependencies enter the installed Ecole package.
+
+### E000.16e continuation
+
+The optional `sail_exposure.py` driver imports the frozen E000.16d runner.
+It reconstructs the S03 protocol and matched model specifications, checks
+parent identities, optimizer progress, histories and checkpoint hashes, then
+restores each complete epoch boundary through ATCG-FM. A directory rename
+publishes the initial checkpoint and manifest under `runs/E00016e`. The new
+identity includes the continuation driver hash, parent references and final
+epoch. It excludes local paths. E000.16d files remain read-only inputs.
+The original training loop handles subsequent optimizer steps and recovery.
+The standard-library reporter validates each study's distinct comparison
+matrix. The dataset manifest, release fingerprint and installed CLI are unchanged.
