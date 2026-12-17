@@ -149,3 +149,13 @@ epoch. It excludes local paths. E000.16d files remain read-only inputs.
 The original training loop handles subsequent optimizer steps and recovery.
 The standard-library reporter validates each study's distinct comparison
 matrix. The dataset manifest, release fingerprint and installed CLI are unchanged.
+
+### Synthetic operator timings
+
+E000.16f is an optional, independent CPU smoke harness. Ecole supplies
+deterministic S03 prefixes, matched constructors and reporting. The separate
+ATCG-FM benchmark worktree owns experimental operators and timed math.
+It shares no output directory with training. All changes to memory gradients
+are labelled separately from reference-equivalent optimizations. Temporary
+recovery checks fingerprint each variant. No preset, dataset or installed
+package changes are involved.

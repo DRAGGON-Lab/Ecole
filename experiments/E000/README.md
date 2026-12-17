@@ -1203,3 +1203,70 @@ For MAC, compare the final score with Transformer-64 and with reset.
 A reset effect alone can reflect convolution history or a change in the
 frequency of restarts. This study measures validation predictions on S03.
 The test split and free-running generation remain separate.
+
+## 18 · E000.16f synthetic MAC speed smoke tests
+
+How much time can we save by batching independent documents while preserving
+the sequential memory update? This CPU-only diagnostic uses freshly generated
+ABCD prefixes, two blocks, width 64, 4× memory, FP32, one CPU thread and seed
+17. No external input files, saved weights, or running experiments are used.
+The benchmark imports isolated operators from [ATCG-FM PR 5](https://github.com/DRAGGON-Lab/ATCG-FM/pull/5).
+Keep the interpreter described in section 8. If the separate benchmark worktree
+is absent, create it from the Ecole root.
+
+```bash
+git -C ../ATCG-FM fetch origin feat/4sail-memory-benchmark
+git -C ../ATCG-FM worktree add --detach "$PWD/runs/ATCG-FM-E00016f" 05fb717ed0cfef50c8d66c6c89089d666b471be1
+```
+
+If you already have the clean revision elsewhere, set `SAIL_SPEED_ATCG` to
+its absolute directory. Run the checks from Ecole.
+
+```bash
+./experiments/E000/run_sail_speed.sh test
+./experiments/E000/run_sail_speed.sh --streams 2 --repeats 5 --updates
+./experiments/E000/run_sail_speed.sh --streams 4 --repeats 5 --updates
+```
+
+The timer covers forward, loss and outer backward on 256 S03 targets per
+document, starting with fresh state. Each repetition reuses the same initial
+parameters. Each case has one untimed warmup and alternates its position in
+forward and reverse order. Compare median total times within the same run.
+Timing excludes optimizer work, input generation, validation and checkpoint I/O.
+Transformer-64 and Transformer-256 each have 334,656 trainable parameters.
+Each MAC has 334,144, plus 134,016 recurrent scalars per stream.
+
+| Case | Comparison | Interpretation |
+|---|---|---|
+| mac | Reference | One document at a time, gradient at every position |
+| direct | mac | Same MLP equations without module rebinding |
+| batched | mac | Independent fast weights per row, batched projections, current attention outputs only |
+| partial1 | mac | Inner derivative holds the key and value fixed, including the first write |
+| chunk16 | partial1 | Compute 16 individual gradients at chunk entry, then accumulate writes and read causally |
+
+The first two optimizations must pass numerical checks against MAC. Direct
+requires exact equality. Batched uses absolute tolerance 3e-5 and relative
+tolerance 3e-4 on logits, loss, parameter gradients and final recurrent state.
+The reference first write can differentiate through its preceding memory
+read. The last two variants deliberately change this derivative path and
+are checked against independent scalar calculations. They are experimental
+controls. No timing result establishes equivalent model quality.
+
+With `--updates` the separate optimizer check trains disposable copies for
+three AdamW steps on 768 symbols per document, then scores two 129-symbol
+validation prefixes. Both Transformer controls, MAC, direct and batched use
+the same global batch and microbatch size equal to the selected stream count.
+This differs from the eight-document global training batch in E000.16e.
+The command also saves unsigned maximum parameter differences from MAC.
+The test suite separately checks interrupted optimizer runs with live memory,
+padding, causal visibility, gradients through state, and stream independence.
+
+Each command that measures speed prints a new JSON path in `runs/E00016f/`.
+The file includes raw times, source hashes, platform, input digest and peak
+process RSS across the timing cases. Peak RSS includes the runtime and all
+models. It cannot be assigned to any one candidate. The optional optimizer
+check is recorded separately under `optimizer_smoke`. No model is retained.
+
+**Exercise.** Divide MAC total time by batched total time at each stream count.
+Then compare chunk16 with partial1. Which gain comes from using more documents
+at once? Which one requires changing the memory rule?

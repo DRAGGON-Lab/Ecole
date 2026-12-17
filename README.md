@@ -111,3 +111,8 @@ building the small linear 4SAIL release.
 continues the 18 S03 models from epoch 5 through 16. Use
 `./experiments/E000/run_sail.sh extend prepare` to verify and stage the
 checkpoints and `./experiments/E000/run_sail.sh extend full` to train or resume.
+
+[E000.16f](experiments/E000/README.md#18--e00016f-synthetic-mac-speed-smoke-tests)
+measures synthetic CPU memory operators on two or four independent ABCD
+streams. Run `./experiments/E000/run_sail_speed.sh test` with the isolated
+ATCG-FM benchmark worktree. The existing training launcher stays unchanged.
