@@ -63,3 +63,56 @@ Keep dataset bytes in an object store (the current lab GCS location is `gs://dra
 The production tool is a Python CLI. Containers are optional for portability and not needed for local CPU development. Dataset ingestion and training operate independently.
 
 Licensed under MIT. See [LICENSE](LICENSE).
+
+## E000 synthetic memory experiment
+
+[Run the E000 exercises](experiments/E000/README.md) to compare segmented attention,
+full-context attention and TITANS-MAC on artificial symbols. The standalone driver uses
+the sibling ATCG-FM environment. The Ecole package and historical dataset stay unchanged.
+
+[E000.8](experiments/E000/README.md#7--e0008-selective-memory) tests whether a
+model can keep or replace a digit when only the final instruction changes.
+
+[E000.9](experiments/E000/README.md#8--e0009-final-answer-supervision)
+compares 1×, 8× and 32× training weights on the same final-answer task.
+
+[E000.10](experiments/E000/README.md#9--e00010-training-exposure) continues
+the 32× synthetic pilots and compares memory at epochs 4, 8 and 16.
+
+[E000.11](experiments/E000/README.md#10--e00011-frozen-transfer) evaluates
+frozen checkpoints on fresh digit programs with altered layouts and delays.
+
+[E000.12 and E000.13](experiments/E000/README.md#11--e00012-long-context-retrieval)
+test retrieval through 4,096 inputs and generation of synthetic digit programs.
+
+[E000.14](experiments/E000/README.md#13--e00014-long-context-conditional-generation)
+tests whether a distant register write guides 8–32 generated symbols.
+
+The [E000 architecture audit](experiments/E000/FIDELITY.md) compares the
+saved gated MAC models with the NeurIPS 2025 paper and includes CPU probes.
+
+[E000.15](experiments/E000/README.md#14--e00015-memory-width) compares a
+4× memory MLP with a parameter-matched Transformer on synthetic digit programs.
+
+Run the [E000.15 launcher](experiments/E000/README.md#one-command-launcher)
+with `./experiments/E000/run_width.sh full` from this directory. It resumes
+the CPU matrix and writes the measurement bundle to `runs/E00015/analysis.zip`.
+
+[4SAIL v1](experiments/E000/sail4/README.md) defines four artificial
+languages on ABCD for E000.16. It includes variable-length linear and
+circular documents, replayable releases and probability-based checks.
+
+[E000.16d](experiments/E000/README.md#16--e00016d-matched-language-models)
+compares each TITANS memory width with parameter-matched Transformers at
+two attention lengths. Run `./experiments/E000/run_sail.sh smoke` after
+building the small linear 4SAIL release.
+
+[E000.16e](experiments/E000/README.md#17--e00016e-extended-s03-exposure)
+continues the 18 S03 models from epoch 5 through 16. Use
+`./experiments/E000/run_sail.sh extend prepare` to verify and stage the
+checkpoints and `./experiments/E000/run_sail.sh extend full` to train or resume.
+
+[E000.16f](experiments/E000/README.md#18--e00016f-synthetic-mac-speed-smoke-tests)
+measures synthetic CPU memory operators on two or four independent ABCD
+streams. Run `./experiments/E000/run_sail_speed.sh test` with the isolated
+ATCG-FM benchmark worktree. The existing training launcher stays unchanged.
